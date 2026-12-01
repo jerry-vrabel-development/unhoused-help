@@ -1,4 +1,6 @@
 import { validateSlug } from "../core/slug.js";
+import { qrSvg } from "../core/qr.js";
+import { renderCardSheet } from "./card.js";
 import { renderProfilePage } from "./render.js";
 import { loadProfile } from "./store.js";
 
@@ -50,10 +52,26 @@ const HOME_HTML = `<!doctype html>
 </main></body>
 </html>`;
 
-/** '/jerry' or '/jerry/' → 'jerry'. Anything deeper isn't a profile page (yet). */
-function profileSlug(pathname: string): string | null {
-  const m = /^\/([^/]+)\/?$/.exec(pathname);
+/**
+ * The public address of a profile. Always https (it gets printed on cards and
+ * shared), except on a local dev server, where there is no https.
+ */
+export function publicUrl(url: URL, slug: string): string {
+  const local =
+    url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  return `${local ? url.protocol : "https:"}//${url.host}/${slug}`;
+}
+
+type ProfileRoute = { slug: string; page: "profile" | "card" | "qr.svg" };
+
+const SUBPAGES = new Set(["card", "qr.svg"]);
+
+/** '/jerry', '/jerry/', '/jerry/card', '/jerry/qr.svg'. Anything else isn't a profile route. */
+function profileRoute(pathname: string): ProfileRoute | null {
+  const m = /^\/([^/]+)(?:\/([^/]*))?$/.exec(pathname);
   if (!m?.[1]) return null;
+  const sub = (m[2] ?? "").toLowerCase();
+  if (sub !== "" && !SUBPAGES.has(sub)) return null;
   let decoded: string;
   try {
     decoded = decodeURIComponent(m[1]);
@@ -61,7 +79,12 @@ function profileSlug(pathname: string): string | null {
     return null;
   }
   const result = validateSlug(decoded);
-  return result.ok ? result.slug : null;
+  if (!result.ok) return null;
+  return { slug: result.slug, page: sub === "" ? "profile" : (sub as "card" | "qr.svg") };
+}
+
+function canonicalPath(route: ProfileRoute): string {
+  return route.page === "profile" ? `/${route.slug}` : `/${route.slug}/${route.page}`;
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {
@@ -75,24 +98,38 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/health") {
     return respond("ok", 200, "text/plain; charset=utf-8");
   }
-  const slug = profileSlug(url.pathname);
-  if (slug === null) return notFound();
+  const route = profileRoute(url.pathname);
+  if (route === null) return notFound();
   // Phones often capitalize a typed URL. '/Jerry' and '/jerry/' redirect to the one real address.
-  if (url.pathname !== `/${slug}`) {
+  const canonical = canonicalPath(route);
+  if (url.pathname !== canonical) {
     return new Response(null, {
       status: 301,
-      headers: { ...SECURITY_HEADERS, Location: `/${slug}`, "Cache-Control": PUBLIC_CACHE },
+      headers: { ...SECURITY_HEADERS, Location: canonical, "Cache-Control": PUBLIC_CACHE },
     });
   }
 
-  const view = await loadProfile(env.DB, slug);
+  const view = await loadProfile(env.DB, route.slug);
   if (view === null) return notFound();
-  return respond(
-    renderProfilePage(view, `${url.origin}/${slug}`),
-    200,
-    "text/html; charset=utf-8",
-    PUBLIC_CACHE,
-  );
+  const pageUrl = publicUrl(url, route.slug);
+  switch (route.page) {
+    case "card":
+      return respond(renderCardSheet(view, pageUrl), 200, "text/html; charset=utf-8", PUBLIC_CACHE);
+    case "qr.svg":
+      return respond(
+        qrSvg(pageUrl, `QR code for ${pageUrl.replace(/^https?:\/\//, "")}`),
+        200,
+        "image/svg+xml; charset=utf-8",
+        PUBLIC_CACHE,
+      );
+    default:
+      return respond(
+        renderProfilePage(view, pageUrl),
+        200,
+        "text/html; charset=utf-8",
+        PUBLIC_CACHE,
+      );
+  }
 }
 
 export default {
