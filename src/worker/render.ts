@@ -111,6 +111,11 @@ ${
       }${work.length === 0 ? null : linkList(work)}</section>`
 }
 ${section("More", "more-h", more)}
+<section aria-labelledby="join-h">
+<h2 id="join-h">Join the support team</h2>
+<p>Want to help regularly? The support team is a small group that coordinates, so nothing doubles up.</p>
+<ul class="links"><li><a href="${`/${profile.slug}/join`}">Ask to join<span aria-hidden="true"> →</span></a></li></ul>
+</section>
 <section aria-labelledby="share-h">
 <h2 id="share-h">Share this page</h2>
 <p>Know someone who could help with one of these? Send them this page.</p>

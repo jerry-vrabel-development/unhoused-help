@@ -21,6 +21,13 @@ import {
 } from "../core/editor.js";
 import { renderCardSheet } from "./card.js";
 import {
+  applyTeamAction,
+  loadMembers,
+  renderJoinPage,
+  renderTeamSection,
+  requestToJoin,
+} from "./team.js";
+import {
   inputsFromStored,
   linkInputsFromStored,
   loadEditor,
@@ -103,11 +110,19 @@ const HOME_HTML = `<!doctype html>
 </main></body>
 </html>`;
 
-type Page = "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit";
+type Page = "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit" | "join" | "team";
 type ProfileRoute = { slug: string; page: Page };
 
-const SUBPAGES: ReadonlySet<string> = new Set(["card", "qr.svg", "signin", "signout", "edit"]);
-const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout", "edit"]);
+const SUBPAGES: ReadonlySet<string> = new Set([
+  "card",
+  "qr.svg",
+  "signin",
+  "signout",
+  "edit",
+  "join",
+  "team",
+]);
+const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout", "edit", "join", "team"]);
 
 /** '/jerry', '/jerry/', '/jerry/card', … Anything else isn't a profile route. */
 function profileRoute(pathname: string): ProfileRoute | null {
@@ -258,6 +273,7 @@ async function handleEdit(
         profile: data.profile,
         needs: inputsFromStored(data.stored),
         links: linkInputsFromStored(data.storedLinks),
+        team: renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId)),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
       }),
@@ -281,6 +297,7 @@ async function handleEdit(
         profile: parsed.profile,
         needs,
         links,
+        team: renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId)),
         issues,
         saved: false,
       }),
@@ -299,6 +316,63 @@ async function handleEdit(
   // Moves keep you near what you were doing; a save shows the confirmation at the top.
   const isMove = /^(link-)?(up|down):/.test(parsed.op);
   return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
+}
+
+async function handleJoin(
+  request: Request,
+  env: Env,
+  url: URL,
+  slug: string,
+  now: number,
+): Promise<Response> {
+  const profile = await env.DB.prepare(
+    "SELECT id, slug, display_name, contact_email FROM profiles WHERE slug = ? AND status = 'active'",
+  )
+    .bind(slug)
+    .first<{ id: string; slug: string; display_name: string; contact_email: string }>();
+  if (profile === null) return notFound();
+  const base = { slug: profile.slug, displayName: profile.display_name };
+  if (request.method !== "POST") return respond(renderJoinPage(base), 200, HTML);
+  if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
+
+  const form = await request.formData();
+  const result = await requestToJoin({
+    db: env.DB,
+    profile: {
+      id: profile.id,
+      displayName: profile.display_name,
+      contactEmail: profile.contact_email,
+    },
+    form,
+    ip: clientIp(request),
+    reviewUrl: `${publicUrl(url, profile.slug)}/edit#team`,
+    send: mailer(env),
+    now,
+  });
+  if (result.kind === "done") return respond(renderJoinPage({ ...base, done: true }), 200, HTML);
+  if (result.kind === "limited") {
+    return respond(
+      page(
+        "Join the support team",
+        html`<h1>Too many requests</h1><p>Please wait a while and try again.</p><p><a href="${`/${profile.slug}`}">Back to the page</a></p>`,
+      ),
+      429,
+      HTML,
+    );
+  }
+  const str = (k: string) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v : "";
+  };
+  return respond(
+    renderJoinPage({
+      ...base,
+      values: { name: str("name"), email: str("email"), helpNote: str("help") },
+      errors: result.errors,
+    }),
+    400,
+    HTML,
+  );
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {
@@ -335,7 +409,14 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     });
   }
 
-  if (route.page === "signin" || route.page === "signout" || route.page === "edit") {
+  if (route.page === "join") return handleJoin(request, env, url, route.slug, now);
+
+  if (
+    route.page === "signin" ||
+    route.page === "signout" ||
+    route.page === "edit" ||
+    route.page === "team"
+  ) {
     const owner = await loadOwner(env.DB, route.slug);
     if (owner === null) return notFound();
     if (route.page === "signin") return handleSignIn(request, env, url, owner, now);
@@ -344,12 +425,20 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
       return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
     }
+    if (route.page === "team" && isRead)
+      return respond("Method not allowed", 405, "text/plain; charset=utf-8");
     if (request.method === "POST" && !sameOrigin(request)) {
       return respond("Forbidden", 403, "text/plain; charset=utf-8");
     }
     const session = await getSession(env.DB, request, owner.id, now);
     // Only the owner edits. No session, or a member's session, goes to sign-in.
     if (session === null || session.memberId !== null) return redirect(`/${owner.slug}/signin`);
+    if (route.page === "team") {
+      const form = await request.formData();
+      const op = form.get("op");
+      await applyTeamAction(env.DB, owner.id, typeof op === "string" ? op : "", now);
+      return redirect(`/${owner.slug}/edit#team`);
+    }
     return handleEdit(request, env, url, owner.slug, now);
   }
 

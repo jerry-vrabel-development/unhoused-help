@@ -10,3 +10,4 @@ export * from "./review.js";
 export * from "./email.js";
 export * from "./auth.js";
 export * from "./editor.js";
+export * from "./team.js";

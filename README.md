@@ -14,7 +14,8 @@ person #2 is a new row of data, not a rebuild.
 **Early.** Public profile pages work: needs in priority order, an "I can help with this" email on
 each one, offers, donation and job links, sharing, and printable QR cards (`/<name>/card`). The
 owner signs in by email link and edits needs, links, intro and the can't-take line from a phone at
-`/<name>/edit`. The support team comes next.
+`/<name>/edit`. People can ask to join a support team (`/<name>/join`); the owner approves or
+declines each request. The team's shared thread comes next.
 
 ## Safety rules
 
@@ -83,6 +84,15 @@ button saves the whole form, so nothing typed is lost. The same safety checks as
 run on save: phone numbers block it; addresses, times and routines need **Save anyway**, which only
 approves the exact warnings shown. Only needs whose content changed get a new "Updated" date, in
 the person's local time.
+
+## Support team
+
+`/<name>/join` asks for a name, an email and (optionally) how they'd like to help. The request
+waits as `pending` until the owner approves it in the editor; declining or removing deletes the
+person's details. The owner is emailed about each request at the profile's contact address; the
+requester is never emailed (so the form can't be used to send mail to someone else). A hidden
+honeypot field and per-IP and per-email rate limits keep out simple abuse. Member emails are only
+ever shown to the owner. Design: support team design note (0002).
 
 ## Deploy
 
