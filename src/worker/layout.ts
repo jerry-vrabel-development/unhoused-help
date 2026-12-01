@@ -10,11 +10,28 @@ h1 { font-size: 1.5rem; line-height: 1.2; }
 p { margin: 0 0 1rem; }
 .meta { color: var(--muted); font-size: .9375rem; }
 label { display: block; font-weight: 700; margin: 0 0 .375rem; }
-input[type=email] { width: 100%; font: inherit; padding: .75rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
 button { font: inherit; font-weight: 700; min-height: 3rem; padding: .75rem 1.25rem; margin-top: 1rem; border: 2px solid currentColor; border-radius: .5rem; background: var(--bg); color: var(--link); cursor: pointer; }
 a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
-.notice { border-left: 4px solid var(--fg); padding: .5rem 0 .5rem 1rem; }
+.notice { border-left: 4px solid var(--fg); padding: .5rem 0 .5rem 1rem; margin: 0 0 1rem; }
+.notice h2 { font-size: 1.125rem; margin: 0 0 .5rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+fieldset.need { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem 1rem; margin: 0 0 1rem; }
+legend { font-weight: 700; padding: 0 .25rem; }
+.field { margin: 0 0 .875rem; }
+input:not([type=checkbox]):not([type=hidden]), select, textarea { width: 100%; font: inherit; padding: .625rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
+textarea { resize: vertical; }
+[aria-invalid=true] { border-width: 4px; border-style: double; }
+.msg { margin: .375rem 0 0; }
+.msg span { display: block; }
+.check { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; min-height: 2.75rem; }
+.check input { width: 1.5rem; height: 1.5rem; }
+.check label { font-weight: 400; margin: 0; }
+details { margin: .5rem 0; }
+summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 700; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.row button { margin-top: .25rem; }
+button.primary { width: 100%; margin: .5rem 0 1.5rem; }
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */

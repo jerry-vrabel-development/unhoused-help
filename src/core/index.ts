@@ -9,3 +9,4 @@ export * from "./actions.js";
 export * from "./review.js";
 export * from "./email.js";
 export * from "./auth.js";
+export * from "./editor.js";

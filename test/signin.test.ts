@@ -194,7 +194,7 @@ describe("using the link", () => {
     );
     const edit = await get("/demo/edit", { Cookie: cookieFrom(res) });
     expect(edit.status).toBe(200);
-    expect(await edit.text()).toContain("signed in as the owner");
+    expect(await edit.text()).toContain("<h1>Edit your page</h1>");
 
     const again = await post("/demo/signin", { token });
     expect(again.status).toBe(400);
@@ -287,7 +287,7 @@ describe("the editor and signing out", () => {
 
   it("only GET, HEAD and form posts to sign-in/out are allowed", async () => {
     expect((await post("/demo", {})).status).toBe(405);
-    expect((await post("/demo/edit", {})).status).toBe(405);
+    expect((await post("/demo/card", {})).status).toBe(405);
     expect((await post("/", {})).status).toBe(405);
     expect((await post("/nobody-here/x/y", {})).status).toBe(405);
   });
