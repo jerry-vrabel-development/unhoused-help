@@ -1,12 +1,32 @@
-import { validateSlug } from "../core/slug.js";
+import { html } from "../core/html.js";
 import { qrSvg } from "../core/qr.js";
+import { validateSlug } from "../core/slug.js";
+import {
+  type ProfileOwner,
+  consumeToken,
+  clientIp,
+  endSession,
+  getSession,
+  loadOwner,
+  requestLink,
+  sameOrigin,
+} from "./auth.js";
 import { renderCardSheet } from "./card.js";
+import { page } from "./layout.js";
 import { renderProfilePage } from "./render.js";
 import { loadProfile } from "./store.js";
+import { isLocalHost, publicUrl } from "./urls.js";
+
+export { publicUrl } from "./urls.js";
 
 export interface Env {
   DB: D1Database;
+  /** Cloudflare Email Service. Absent in local dev, where the link is shown on the page instead. */
+  EMAIL?: SendEmail;
 }
+
+/** The address sign-in emails come from (must match allowed_sender_addresses in wrangler.jsonc). */
+export const MAIL_FROM = { email: "no-reply@unhoused-help.app", name: "unhoused-help.app" };
 
 /** Headers every response carries. No scripts are served, so the CSP is strict. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -21,10 +41,25 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 /** Public pages may be cached briefly, so edits show within about a minute. */
 const PUBLIC_CACHE = "public, max-age=60";
 
-function respond(body: string, status: number, contentType: string, cache = "no-store"): Response {
+function respond(
+  body: string,
+  status: number,
+  contentType: string,
+  cache = "no-store",
+  extra: Record<string, string> = {},
+): Response {
   return new Response(body, {
     status,
-    headers: { ...SECURITY_HEADERS, "Content-Type": contentType, "Cache-Control": cache },
+    headers: { ...SECURITY_HEADERS, "Content-Type": contentType, "Cache-Control": cache, ...extra },
+  });
+}
+
+const HTML = "text/html; charset=utf-8";
+
+function redirect(location: string, status = 303, extra: Record<string, string> = {}): Response {
+  return new Response(null, {
+    status,
+    headers: { ...SECURITY_HEADERS, Location: location, "Cache-Control": "no-store", ...extra },
   });
 }
 
@@ -52,21 +87,13 @@ const HOME_HTML = `<!doctype html>
 </main></body>
 </html>`;
 
-/**
- * The public address of a profile. Always https (it gets printed on cards and
- * shared), except on a local dev server, where there is no https.
- */
-export function publicUrl(url: URL, slug: string): string {
-  const local =
-    url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
-  return `${local ? url.protocol : "https:"}//${url.host}/${slug}`;
-}
+type Page = "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit";
+type ProfileRoute = { slug: string; page: Page };
 
-type ProfileRoute = { slug: string; page: "profile" | "card" | "qr.svg" };
+const SUBPAGES: ReadonlySet<string> = new Set(["card", "qr.svg", "signin", "signout", "edit"]);
+const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout"]);
 
-const SUBPAGES = new Set(["card", "qr.svg"]);
-
-/** '/jerry', '/jerry/', '/jerry/card', '/jerry/qr.svg'. Anything else isn't a profile route. */
+/** '/jerry', '/jerry/', '/jerry/card', … Anything else isn't a profile route. */
 function profileRoute(pathname: string): ProfileRoute | null {
   const m = /^\/([^/]+)(?:\/([^/]*))?$/.exec(pathname);
   if (!m?.[1]) return null;
@@ -80,33 +107,184 @@ function profileRoute(pathname: string): ProfileRoute | null {
   }
   const result = validateSlug(decoded);
   if (!result.ok) return null;
-  return { slug: result.slug, page: sub === "" ? "profile" : (sub as "card" | "qr.svg") };
+  return { slug: result.slug, page: sub === "" ? "profile" : (sub as Page) };
 }
 
 function canonicalPath(route: ProfileRoute): string {
   return route.page === "profile" ? `/${route.slug}` : `/${route.slug}/${route.page}`;
 }
 
+/** Sends through Cloudflare Email Service, or null where there's no binding. */
+function mailer(env: Env) {
+  const binding = env.EMAIL;
+  if (binding === undefined) return null;
+  return async (email: { to: string; subject: string; text: string }) => {
+    await binding.send({ from: MAIL_FROM, to: email.to, subject: email.subject, text: email.text });
+  };
+}
+
+function signInForm(slug: string, message: string | null, status = 200): Response {
+  return respond(
+    page(
+      "Sign in",
+      html`<h1>Sign in to edit /${slug}</h1>
+${message === null ? null : html`<p class="notice" role="status">${message}</p>`}
+<form method="post" action="${`/${slug}/signin`}">
+<label for="email">Your email</label>
+<input id="email" name="email" type="email" autocomplete="email" required>
+<button type="submit">Email me a sign-in link</button>
+</form>
+<p class="meta">Only the owner of this page can sign in. You'll get a link that works once and expires in 15 minutes.</p>
+<p><a href="${`/${slug}`}">Back to the page</a></p>`,
+    ),
+    status,
+    HTML,
+  );
+}
+
+const LINK_SENT =
+  "If that email belongs to this page, a sign-in link is on its way. Check your inbox (and spam) in a minute.";
+const TOO_MANY = "Too many tries for now. Please wait a while and try again.";
+
+async function handleSignIn(
+  request: Request,
+  env: Env,
+  url: URL,
+  owner: ProfileOwner,
+  now: number,
+) {
+  const slug = owner.slug;
+  if (request.method === "GET") {
+    const token = url.searchParams.get("token");
+    if (token === null) return signInForm(slug, null);
+    // A confirm button, not an automatic sign-in: email scanners open links, and must not spend them.
+    return respond(
+      page(
+        "Sign in",
+        html`<h1>Sign in to edit /${slug}</h1>
+<form method="post" action="${`/${slug}/signin`}">
+<input type="hidden" name="token" value="${token}">
+<button type="submit">Sign in</button>
+</form>`,
+      ),
+      200,
+      HTML,
+      "no-store",
+      { "Referrer-Policy": "no-referrer" },
+    );
+  }
+
+  if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
+  const form = await request.formData();
+  const ip = clientIp(request);
+
+  if (form.has("token")) {
+    const result = await consumeToken({ db: env.DB, owner, rawToken: form.get("token"), ip, now });
+    if (result.kind === "ok")
+      return redirect(`/${slug}/edit`, 303, { "Set-Cookie": result.cookie });
+    if (result.kind === "limited") return signInForm(slug, TOO_MANY, 429);
+    return signInForm(
+      slug,
+      "That link has expired or was already used. Ask for a new one below.",
+      400,
+    );
+  }
+
+  const send = mailer(env);
+  if (send === null && !isLocalHost(url)) {
+    return signInForm(slug, "Sign-in email isn't set up yet. Please try again later.", 503);
+  }
+  const pageUrl = publicUrl(url, slug);
+  const result = await requestLink({
+    db: env.DB,
+    owner,
+    rawEmail: form.get("email"),
+    ip,
+    pageAddress: pageUrl.replace(/^https?:\/\//, ""),
+    signInUrl: `${pageUrl}/signin`,
+    send,
+    now,
+  });
+  switch (result.kind) {
+    case "invalid":
+      return signInForm(slug, "That doesn't look like an email address.", 400);
+    case "limited":
+      return signInForm(slug, TOO_MANY, 429);
+    case "dev-link":
+      return respond(
+        page(
+          "Sign in",
+          html`<h1>Local development</h1><p>Email isn't configured here, so here's the link:</p><p><a href="${result.link}">Sign in</a></p>`,
+        ),
+        200,
+        HTML,
+      );
+    default:
+      return signInForm(slug, LINK_SENT);
+  }
+}
+
+function editPage(slug: string): Response {
+  return respond(
+    page(
+      "Edit",
+      html`<h1>Signed in</h1>
+<p>You're signed in as the owner of <a href="${`/${slug}`}">/${slug}</a>.</p>
+<p>The phone editor for your needs arrives in the next update.</p>
+<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+    ),
+    200,
+    HTML,
+  );
+}
+
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  const now = Date.now();
+  const isRead = request.method === "GET" || request.method === "HEAD";
+
+  if (url.pathname === "/" || url.pathname === "/health") {
+    if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+    return url.pathname === "/"
+      ? respond(HOME_HTML, 200, HTML, PUBLIC_CACHE)
+      : respond("ok", 200, "text/plain; charset=utf-8");
+  }
+
+  const route = profileRoute(url.pathname);
+  if (route === null) {
+    return isRead ? notFound() : respond("Method not allowed", 405, "text/plain; charset=utf-8");
+  }
+  if (!isRead && !(request.method === "POST" && POST_PAGES.has(route.page))) {
     return respond("Method not allowed", 405, "text/plain; charset=utf-8");
   }
-  if (url.pathname === "/") {
-    return respond(HOME_HTML, 200, "text/html; charset=utf-8", PUBLIC_CACHE);
-  }
-  if (url.pathname === "/health") {
-    return respond("ok", 200, "text/plain; charset=utf-8");
-  }
-  const route = profileRoute(url.pathname);
-  if (route === null) return notFound();
+
   // Phones often capitalize a typed URL. '/Jerry' and '/jerry/' redirect to the one real address.
   const canonical = canonicalPath(route);
   if (url.pathname !== canonical) {
+    if (!isRead) return notFound();
     return new Response(null, {
       status: 301,
-      headers: { ...SECURITY_HEADERS, Location: canonical, "Cache-Control": PUBLIC_CACHE },
+      headers: {
+        ...SECURITY_HEADERS,
+        Location: `${canonical}${url.search}`,
+        "Cache-Control": PUBLIC_CACHE,
+      },
     });
+  }
+
+  if (route.page === "signin" || route.page === "signout" || route.page === "edit") {
+    const owner = await loadOwner(env.DB, route.slug);
+    if (owner === null) return notFound();
+    if (route.page === "signin") return handleSignIn(request, env, url, owner, now);
+    if (route.page === "signout") {
+      if (isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+      if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
+      return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
+    }
+    const session = await getSession(env.DB, request, owner.id, now);
+    // Only the owner edits. No session, or a member's session, goes to sign-in.
+    if (session === null || session.memberId !== null) return redirect(`/${owner.slug}/signin`);
+    return editPage(owner.slug);
   }
 
   const view = await loadProfile(env.DB, route.slug);
@@ -114,7 +292,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const pageUrl = publicUrl(url, route.slug);
   switch (route.page) {
     case "card":
-      return respond(renderCardSheet(view, pageUrl), 200, "text/html; charset=utf-8", PUBLIC_CACHE);
+      return respond(renderCardSheet(view, pageUrl), 200, HTML, PUBLIC_CACHE);
     case "qr.svg":
       return respond(
         qrSvg(pageUrl, `QR code for ${pageUrl.replace(/^https?:\/\//, "")}`),
@@ -123,12 +301,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
         PUBLIC_CACHE,
       );
     default:
-      return respond(
-        renderProfilePage(view, pageUrl),
-        200,
-        "text/html; charset=utf-8",
-        PUBLIC_CACHE,
-      );
+      return respond(renderProfilePage(view, pageUrl), 200, HTML, PUBLIC_CACHE);
   }
 }
 

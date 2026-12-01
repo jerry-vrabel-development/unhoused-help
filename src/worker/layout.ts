@@ -1,0 +1,33 @@
+import { type RawHtml, html, raw, toString } from "../core/html.js";
+
+const STYLES = `
+:root { color-scheme: light dark; --fg: #111; --bg: #fff; --muted: #4a4a4a; --line: #c8c8c8; --link: #0b4fb3; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f2; --bg: #121212; --muted: #c4c4c4; --line: #555; --link: #9cc3ff; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 32rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+h1 { font-size: 1.5rem; line-height: 1.2; }
+p { margin: 0 0 1rem; }
+.meta { color: var(--muted); font-size: .9375rem; }
+label { display: block; font-weight: 700; margin: 0 0 .375rem; }
+input[type=email] { width: 100%; font: inherit; padding: .75rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
+button { font: inherit; font-weight: 700; min-height: 3rem; padding: .75rem 1.25rem; margin-top: 1rem; border: 2px solid currentColor; border-radius: .5rem; background: var(--bg); color: var(--link); cursor: pointer; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.notice { border-left: 4px solid var(--fg); padding: .5rem 0 .5rem 1rem; }
+`.trim();
+
+/** A plain page for forms and messages. Not indexed, never cached. */
+export function page(title: string, body: RawHtml): string {
+  return toString(html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="robots" content="noindex">
+<style>${raw(STYLES)}</style>
+</head>
+<body><main>${body}</main></body>
+</html>`);
+}

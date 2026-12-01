@@ -7,3 +7,5 @@ export * from "./dates.js";
 export * from "./profile.js";
 export * from "./actions.js";
 export * from "./review.js";
+export * from "./email.js";
+export * from "./auth.js";

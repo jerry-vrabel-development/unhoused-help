@@ -1,4 +1,5 @@
 import { validateNeedAction } from "./actions.js";
+import { isEmail } from "./email.js";
 import { LIMITS, isNeedKind } from "./needs.js";
 import { validateLink } from "./links.js";
 import { checkText } from "./safety.js";
@@ -16,8 +17,6 @@ export interface ReviewFinding {
 }
 
 type Row = Record<string, unknown>;
-
-const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
 
 function text(row: Row, key: string): string {
   const v = row[key];
@@ -66,12 +65,12 @@ export function reviewProfile(
   }
 
   for (const key of ["contact_email", "owner_email"]) {
-    if (!EMAIL.test(text(profile, key))) {
+    if (!isEmail(text(profile, key))) {
       findings.push({ level: "error", where: key, message: "Not a valid email address." });
     }
   }
   const work = text(profile, "work_email");
-  if (work !== "" && !EMAIL.test(work)) {
+  if (work !== "" && !isEmail(work)) {
     findings.push({ level: "error", where: "work_email", message: "Not a valid email address." });
   }
 

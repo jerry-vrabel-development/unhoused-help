@@ -12,9 +12,9 @@ person #2 is a new row of data, not a rebuild.
 ## Status
 
 **Early.** Public profile pages work: needs in priority order, an "I can help with this" email on
-each one, offers, donation and job links, and sharing. The printable QR card and the mobile editor
-come next; until the editor exists, profiles are written as a private SQL file (see
-[seeds/README.md](seeds/README.md)).
+each one, offers, donation and job links, sharing, and printable QR cards (`/<name>/card`). The
+owner can sign in by email link; the mobile editor and the support team come next. Until the editor
+exists, profiles are written as a private SQL file (see [seeds/README.md](seeds/README.md)).
 
 ## Safety rules
 
@@ -61,10 +61,29 @@ npm run dev     # local Worker
 Local data: `npm run db:setup:local` (first time) or `npm run db:reset:local`, then open
 `http://localhost:8787/demo`.
 
+## Sign-in
+
+The owner signs in at `/<name>/signin` with the email stored as the profile's `owner_email`. They
+get a one-time link (15 minutes) that opens a page with a **Sign in** button: the button, not the
+link, spends the token, so email security scanners that open links can't use it up. Tokens and
+session ids are stored only as SHA-256 hashes; the session cookie is `__Host-`, `HttpOnly`,
+`Secure`, `SameSite=Lax`. Form posts are checked with Fetch Metadata (`Sec-Fetch-Site`), falling
+back to `Origin`. Link requests are rate-limited per email and per IP (stored hashed), and the
+page never reveals whether an email belongs to the profile.
+
+Email goes out through Cloudflare Email Service from `no-reply@unhoused-help.app`. In local dev,
+Wrangler writes outgoing email to `.wrangler/tmp/email/` and prints the path.
+
 ## Deploy
 
 Served only at `unhoused-help.app` (Cloudflare Workers custom domain, D1 database
-`unhoused-help`). From `main`:
+`unhoused-help`). Once, before the first deploy that sends email:
+
+```sh
+npx wrangler email sending enable unhoused-help.app
+```
+
+Then, from `main`:
 
 ```sh
 npm run deploy   # applies D1 migrations to production, then deploys the Worker
