@@ -25,7 +25,7 @@ describe("worker basics", () => {
   });
 
   it("unknown paths get a readable 404 page", async () => {
-    for (const path of ["/", "/nobody-here", "/demo/extra", "/edit", "/%E0%A4%A"]) {
+    for (const path of ["/nobody-here", "/demo/extra", "/edit", "/%E0%A4%A"]) {
       const res = await get(path);
       expect(res.status, path).toBe(404);
       expect(res.headers.get("Content-Type")).toMatch(/text\/html/);
@@ -281,5 +281,17 @@ describe("profile page: separate work email", () => {
     expect(body).toContain('<h2 id="work-h">Help me find work</h2><p>For job offers:');
     expect(body).not.toContain('<ul class="links"></ul>');
     await env.DB.prepare("UPDATE profiles SET work_email = NULL WHERE slug = 'empty'").run();
+  });
+});
+
+describe("site root", () => {
+  it("explains the site to someone who trimmed the link", async () => {
+    const res = await get("/");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+    const body = await res.text();
+    expect(body).toContain("<h1>unhoused-help.app</h1>");
+    expect(body).toContain("unhoused-help.app/name");
+    expect(body).not.toMatch(/<script/i);
   });
 });
