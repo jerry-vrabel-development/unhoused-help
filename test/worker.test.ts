@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import worker, { type Env, SECURITY_HEADERS, handle } from "../src/worker/index.js";
+import worker, { type Env, SECURITY_HEADERS, handle, publicUrl } from "../src/worker/index.js";
 import { makeDb } from "./helpers/db.js";
 
 let env: Env;
@@ -25,7 +25,14 @@ describe("worker basics", () => {
   });
 
   it("unknown paths get a readable 404 page", async () => {
-    for (const path of ["/nobody-here", "/demo/extra", "/edit", "/%E0%A4%A"]) {
+    for (const path of [
+      "/demo/card/extra",
+      "//demo",
+      "/nobody-here",
+      "/demo/extra",
+      "/edit",
+      "/%E0%A4%A",
+    ]) {
       const res = await get(path);
       expect(res.status, path).toBe(404);
       expect(res.headers.get("Content-Type")).toMatch(/text\/html/);
@@ -293,5 +300,67 @@ describe("site root", () => {
     expect(body).toContain("<h1>unhoused-help.app</h1>");
     expect(body).toContain("unhoused-help.app/name");
     expect(body).not.toMatch(/<script/i);
+  });
+});
+
+describe("QR card and image", () => {
+  it("serves a printable sheet of 8 cards for the profile", async () => {
+    const res = await get("/demo/card");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toMatch(/text\/html/);
+    const body = await res.text();
+    expect(body.match(/<div class="card">/g)).toHaveLength(8);
+    expect(body.match(/<svg /g)).toHaveLength(8);
+    expect(body).toContain('<p class="title">Help Sam &amp; Pepper</p>');
+    expect(body).toContain(
+      '<p class="url"><span class="host">unhoused-help.app</span>/<wbr>demo</p>',
+    );
+    expect(body).toContain("@page { size: letter;");
+    expect(body).not.toMatch(/<script/i);
+    expect(body).not.toContain("sam@example.org"); // no email on the cards
+  });
+
+  it("serves the QR code alone as an SVG image", async () => {
+    const res = await get("/demo/qr.svg");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/svg+xml; charset=utf-8");
+    expect(await res.text()).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+  });
+
+  it("redirects capitalized card URLs and 404s unknown subpages or profiles", async () => {
+    const res = await get("/Demo/Card");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe("/demo/card");
+    expect((await get("/demo/extra")).status).toBe(404);
+    expect((await get("/nobody/card")).status).toBe(404);
+    expect((await get("/nobody/qr.svg")).status).toBe(404);
+  });
+});
+
+describe("publicUrl", () => {
+  it("is always https on a real host, even if the request came in over http", () => {
+    expect(publicUrl(new URL("http://unhoused-help.app/jerry/card"), "jerry")).toBe(
+      "https://unhoused-help.app/jerry",
+    );
+    expect(publicUrl(new URL("https://unhoused-help.app/jerry"), "jerry")).toBe(
+      "https://unhoused-help.app/jerry",
+    );
+  });
+
+  it("keeps http on a local dev server", () => {
+    expect(publicUrl(new URL("http://localhost:8787/demo"), "demo")).toBe(
+      "http://localhost:8787/demo",
+    );
+    expect(publicUrl(new URL("http://127.0.0.1:8787/demo"), "demo")).toBe(
+      "http://127.0.0.1:8787/demo",
+    );
+    expect(publicUrl(new URL("http://[::1]:8787/demo"), "demo")).toBe("http://[::1]:8787/demo");
+  });
+
+  it("the card's QR and share links use https when served over http", async () => {
+    const res = await handle(new Request("http://unhoused-help.app/demo"), env);
+    const body = await res.text();
+    expect(body).toContain("https%3A%2F%2Funhoused-help.app%2Fdemo");
+    expect(body).not.toContain("http%3A%2F%2F");
   });
 });
