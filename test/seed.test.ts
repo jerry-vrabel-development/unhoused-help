@@ -13,3 +13,21 @@ describe("seed helpers", () => {
     await dispose();
   });
 });
+
+describe("profile template", () => {
+  it("loads cleanly into a real local D1 and replaces itself when re-applied", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { db, dispose } = await makeDb(false);
+    const template = readFileSync("seeds/profile.template.sql", "utf8");
+    for (const run of [1, 2]) {
+      for (const stmt of statements(template)) await db.prepare(stmt).run();
+      const counts = await db
+        .prepare(
+          "SELECT (SELECT COUNT(*) FROM profiles) AS p, (SELECT COUNT(*) FROM needs) AS n, (SELECT COUNT(*) FROM links) AS l",
+        )
+        .first<{ p: number; n: number; l: number }>();
+      expect(counts, `run ${String(run)}`).toEqual({ p: 1, n: 2, l: 1 });
+    }
+    await dispose();
+  });
+});

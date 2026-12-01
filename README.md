@@ -11,9 +11,10 @@ person #2 is a new row of data, not a rebuild.
 
 ## Status
 
-**Early. Nothing is deployed yet.** This first piece is the foundation: the database schema, the
-shared rules every page and editor will use, and a Worker that only answers `/health`. Profile
-pages, the printable QR card and the mobile editor come next.
+**Early.** Public profile pages work: needs in priority order, an "I can help with this" email on
+each one, offers, donation and job links, and sharing. The printable QR card and the mobile editor
+come next; until the editor exists, profiles are written as a private SQL file (see
+[seeds/README.md](seeds/README.md)).
 
 ## Safety rules
 
@@ -56,6 +57,21 @@ npm ci
 npm run check   # typecheck, lint, format check, tests with coverage floors
 npm run dev     # local Worker
 ```
+
+Local data: `npm run db:setup:local` (first time) or `npm run db:reset:local`, then open
+`http://localhost:8787/demo`.
+
+## Deploy
+
+Served only at `unhoused-help.app` (Cloudflare Workers custom domain, D1 database
+`unhoused-help`). From `main`:
+
+```sh
+npm run deploy   # applies D1 migrations to production, then deploys the Worker
+```
+
+A real profile goes live with `npm run check:profile -- seeds/<name>.local.sql` and then
+`npx wrangler d1 execute DB --remote --file seeds/<name>.local.sql`.
 
 TypeScript is pinned to 6.0.x because typescript-eslint doesn't support 7 yet.
 

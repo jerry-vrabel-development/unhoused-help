@@ -35,6 +35,21 @@ const NOT_FOUND_HTML = `<!doctype html>
 
 const notFound = () => respond(NOT_FOUND_HTML, 404, "text/html; charset=utf-8");
 
+/** The site root: for anyone who trims the link on a card down to the domain. */
+const HOME_HTML = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unhoused-help.app</title>
+<meta name="description" content="One link that tells people exactly how to help someone who is unhoused.">
+<style>body{margin:0;font:1.0625rem/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto;padding:1.25rem 1rem}h1{font-size:1.5rem}</style></head>
+<body><main>
+<h1>unhoused-help.app</h1>
+<p>Each page here belongs to one person who is unhoused. It lists what actually helps them right now, most needed first, with a way to act on each item.</p>
+<p>If someone gave you a card, the full address is on it, like <strong>unhoused-help.app/name</strong>.</p>
+<p>No location is ever shown beyond a neighborhood, and pages have no tracking.</p>
+</main></body>
+</html>`;
+
 /** '/jerry' or '/jerry/' → 'jerry'. Anything deeper isn't a profile page (yet). */
 function profileSlug(pathname: string): string | null {
   const m = /^\/([^/]+)\/?$/.exec(pathname);
@@ -53,6 +68,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+  }
+  if (url.pathname === "/") {
+    return respond(HOME_HTML, 200, "text/html; charset=utf-8", PUBLIC_CACHE);
   }
   if (url.pathname === "/health") {
     return respond("ok", 200, "text/plain; charset=utf-8");
