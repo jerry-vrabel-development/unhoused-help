@@ -91,6 +91,22 @@ async function formFor(
     fields.push([`need:${n.id}:action-url`, n.action_url ?? ""]);
   }
   fields.push(["need:new:label", ""], ["need:new:kind", ""], ["need:new:active", "1"]);
+  const links = (
+    await db
+      .prepare(
+        "SELECT id, kind, label, url FROM links WHERE profile_id = 'demo-profile' ORDER BY position",
+      )
+      .all<{ id: string; kind: string; label: string; url: string }>()
+  ).results;
+  for (const l of links) {
+    fields.push(
+      ["link-ids", l.id],
+      [`link:${l.id}:kind`, l.kind],
+      [`link:${l.id}:label`, l.label],
+      [`link:${l.id}:url`, l.url],
+    );
+  }
+  fields.push(["link:new:kind", ""], ["link:new:label", ""], ["link:new:url", ""]);
   fields.push(["intro", p?.intro ?? ""], ["cant-use", p?.cant_use ?? ""]);
   const out = fields
     .filter(([k]) => !drop.includes(k))
@@ -101,10 +117,11 @@ async function formFor(
 
 async function resetDemo(): Promise<void> {
   await db.prepare("DELETE FROM needs WHERE profile_id = 'demo-profile'").run();
+  await db.prepare("DELETE FROM links WHERE profile_id = 'demo-profile'").run();
   const seed = (await import("node:fs")).readFileSync("seeds/demo.sql", "utf8");
   const { statements } = await import("./helpers/db.js");
   for (const s of statements(seed)) {
-    if (/INSERT INTO needs|UPDATE needs/.test(s)) await db.prepare(s).run();
+    if (/INSERT INTO needs|UPDATE needs|INSERT INTO links/.test(s)) await db.prepare(s).run();
   }
   await db.prepare("UPDATE needs SET updated_on = '2026-11-01'").run();
 }
@@ -363,5 +380,121 @@ describe("safety in the editor", () => {
     const body = await res.text();
     expect(body).not.toContain("<script>x</script>");
     expect(body).toContain("&lt;script&gt;x&lt;/script&gt;&quot;");
+  });
+});
+
+type LinkRow = { id: string; kind: string; label: string; url: string; position: number };
+async function links(): Promise<LinkRow[]> {
+  return (
+    await db
+      .prepare("SELECT * FROM links WHERE profile_id = 'demo-profile' ORDER BY position")
+      .all<LinkRow>()
+  ).results;
+}
+
+describe("editing links", () => {
+  it("shows every link with type, text and URL, plus an add row", async () => {
+    const body = await (await req("/demo/edit")).text();
+    expect(body).toContain('<h2 id="links">Links</h2>');
+    expect(body).toContain("<legend>Link 1: Give by card</legend>");
+    expect(body).toContain("<legend>Add a link</legend>");
+    expect(body).toContain('value="https://venmo.com/u/example"');
+    expect(body).toMatch(/value="link-down:demo-l1" aria-label="Move Give by card down"/);
+  });
+
+  it("adds a resume link and it appears under Help me find work", async () => {
+    await req("/demo/edit", {
+      form: await formFor({
+        "link:new:kind": "resume",
+        "link:new:label": "My resume",
+        "link:new:url": "https://example.org/new.pdf",
+      }),
+    });
+    const last = (await links()).at(-1);
+    expect(last).toMatchObject({
+      kind: "resume",
+      label: "My resume",
+      url: "https://example.org/new.pdf",
+      position: 5,
+    });
+    expect(last?.id).toMatch(/^l-[A-Za-z0-9_-]{16}$/);
+    const page = await (await req("/demo")).text();
+    expect(page.lastIndexOf("https://example.org/new.pdf")).toBeGreaterThan(
+      page.indexOf('id="work-h"'),
+    );
+  });
+
+  it("edits, reorders and removes links", async () => {
+    await req("/demo/edit", { form: await formFor({ "link:demo-l2:label": "Venmo @sam" }) });
+    expect((await links()).find((l) => l.id === "demo-l2")?.label).toBe("Venmo @sam");
+
+    const moved = await req("/demo/edit", {
+      form: [...(await formFor()), ["op", "link-up:demo-l2"]],
+    });
+    expect(moved.headers.get("Location")).toBe("/demo/edit");
+    expect((await links()).slice(0, 2).map((l) => l.id)).toEqual(["demo-l2", "demo-l1"]);
+
+    await req("/demo/edit", { form: await formFor({ "link:demo-l4:remove": "1" }) });
+    expect((await links()).map((l) => l.id)).not.toContain("demo-l4");
+    expect((await links()).map((l) => l.position)).toEqual([1, 2, 3]);
+  });
+
+  it("rejects a look-alike Venmo link and keeps what was typed", async () => {
+    const res = await req("/demo/edit", {
+      form: await formFor({ "link:demo-l2:url": "https://venmo.example.com/u/x" }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.text();
+    expect(body).toContain('<a href="#link-demo-l2-url">Fix: A Venmo link must be on');
+    expect(body).toContain('value="https://venmo.example.com/u/x"');
+    expect((await links()).find((l) => l.id === "demo-l2")?.url).toBe(
+      "https://venmo.com/u/example",
+    );
+  });
+
+  it("changing only a link still counts as a change (page date moves)", async () => {
+    await db
+      .prepare("UPDATE profiles SET updated_at = '2026-01-01' WHERE id = 'demo-profile'")
+      .run();
+    await req("/demo/edit", { form: await formFor({ "link:demo-l3:label": "Resume (PDF)" }) });
+    const p = await db
+      .prepare("SELECT updated_at FROM profiles WHERE id = 'demo-profile'")
+      .first<{ updated_at: string }>();
+    expect(p?.updated_at).not.toBe("2026-01-01");
+  });
+
+  it("ignores forged link ids from another profile", async () => {
+    await db
+      .prepare(
+        "INSERT OR IGNORE INTO profiles (id, slug, display_name, intro, area, contact_email, owner_email, created_at, updated_at) VALUES ('other', 'other', 'O', 'I', 'A', 'o@example.org', 'o@example.org', 't', '2026-12-01')",
+      )
+      .run();
+    await db
+      .prepare(
+        "INSERT OR IGNORE INTO links (id, profile_id, kind, label, url, position) VALUES ('xl', 'other', 'other', 'Theirs', 'https://example.org', 1)",
+      )
+      .run();
+    await req("/demo/edit", {
+      form: [
+        ...(await formFor()),
+        ["link-ids", "xl"],
+        ["link:xl:label", "Hacked"],
+        ["link:xl:remove", "1"],
+      ],
+    });
+    expect(await db.prepare("SELECT label FROM links WHERE id = 'xl'").first()).toEqual({
+      label: "Theirs",
+    });
+  });
+
+  it("a link missing from the form (a stale tab) keeps its stored values", async () => {
+    const form = (await formFor()).filter(
+      ([k, v]) => !(k === "link-ids" && v === "demo-l3") && !k.startsWith("link:demo-l3:"),
+    );
+    await req("/demo/edit", { form });
+    expect((await links()).find((l) => l.id === "demo-l3")).toMatchObject({
+      label: "Resume",
+      url: "https://example.org/resume.pdf",
+    });
   });
 });

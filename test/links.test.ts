@@ -32,6 +32,11 @@ describe("validateLink", () => {
     if (!result.ok) expect(result.reason).toMatch(reason);
   });
 
+  it("names the service properly in the message", () => {
+    const r = validateLink("cashapp", "https://cash.example/x");
+    expect(r.ok ? "" : r.reason).toBe("A Cash App link must be on cash.app.");
+  });
+
   it("normalizes and trims the URL", () => {
     expect(validateLink("venmo", "  https://VENMO.com/u/x ")).toEqual({
       ok: true,
