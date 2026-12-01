@@ -32,6 +32,8 @@ export interface NeedInput {
   actionLabel: string;
   actionUrl: string;
   remove: boolean;
+  /** Met: the page shows "Done, thank you!". */
+  done: boolean;
 }
 
 export interface ProfileInput {
@@ -138,6 +140,7 @@ export interface StoredNeed {
   actionLabel: string | null;
   actionUrl: string | null;
   updatedOn: string;
+  doneOn: string | null;
 }
 
 /** Normalized values to save. Empty optional text becomes null. */
@@ -170,7 +173,8 @@ export function contentChanged(stored: StoredNeed, input: NeedInput): boolean {
     c.note !== stored.note ||
     c.active !== stored.active ||
     c.actionLabel !== stored.actionLabel ||
-    c.actionUrl !== stored.actionUrl
+    c.actionUrl !== stored.actionUrl ||
+    input.done !== (stored.doneOn !== null)
   );
 }
 

@@ -22,6 +22,8 @@ ol.needs { padding-left: 1.75rem; margin: 0; }
 ol.needs li { margin: 0 0 1rem; padding-left: .25rem; }
 ol.needs li::marker { font-weight: 700; }
 .need-label { font-weight: 700; }
+ul.met { list-style: none; padding: 0; margin: 0; }
+ul.met li { margin: 0 0 .5rem; }
 ul.links { list-style: none; padding: 0; margin: 0; }
 ul.links li { margin: 0 0 .75rem; }
 ul.links a, a.button { display: block; min-height: 3rem; padding: .75rem 1rem; border: 2px solid currentColor; border-radius: .5rem; color: var(--link); font-weight: 700; text-decoration: underline; }
@@ -56,7 +58,9 @@ export function renderProfilePage(view: ProfileView, pageUrl: string): string {
   const jobEmail = profile.workEmail ?? profile.contactEmail;
   const emailFor = (kind: string) => (kind === "work" ? jobEmail : profile.contactEmail);
 
-  const needItems = needs.map(
+  const open = needs.filter((n) => n.doneOn === null);
+  const met = needs.filter((n) => n.doneOn !== null);
+  const needItems = open.map(
     (n) =>
       html`<li><span class="need-label">${n.label}</span>${
         n.note === null ? null : html`<br>${n.note}`
@@ -68,9 +72,21 @@ ${n.action === null ? null : html`<a class="button" href="${n.action.url}" rel="
   );
 
   const needsSection =
-    needs.length === 0
+    open.length === 0
       ? html`<p>Nothing listed right now. Check back soon.</p>`
       : html`<ol class="needs">${needItems}</ol>`;
+
+  // Met needs: proof that helping works. Said in words, with a check mark as decoration only.
+  const metSection =
+    met.length === 0
+      ? null
+      : html`<section aria-labelledby="met-h">
+<h2 id="met-h">Recently met. Thank you!</h2>
+<ul class="met">${met.map(
+          (n) =>
+            html`<li><span aria-hidden="true">✓ </span><span class="need-label">${n.label}</span>: Done, thank you! <span class="meta"><time datetime="${n.doneOn ?? ""}">${formatDate(n.doneOn ?? n.updatedOn)}</time></span></li>`,
+        )}</ul>
+</section>`;
 
   const page = html`<!doctype html>
 <html lang="en">
@@ -94,6 +110,7 @@ ${n.action === null ? null : html`<a class="button" href="${n.action.url}" rel="
 <p class="meta">Most needed first.</p>
 ${needsSection}
 </section>
+${metSection}
 <section aria-labelledby="offer-h">
 <h2 id="offer-h">Have something else to offer?</h2>
 <p>Please ask first, so nothing goes to waste.</p>

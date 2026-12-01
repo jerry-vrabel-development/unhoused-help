@@ -28,6 +28,15 @@ import {
   requestToJoin,
 } from "./team.js";
 import {
+  type ThanksErrors,
+  deleteThanks,
+  loadCard,
+  loadSentCards,
+  renderCardPage,
+  renderThanksSection,
+  sendThanks,
+} from "./thanks.js";
+import {
   inputsFromStored,
   linkInputsFromStored,
   loadEditor,
@@ -38,7 +47,7 @@ import {
 import { page } from "./layout.js";
 import { renderProfilePage } from "./render.js";
 import { loadProfile } from "./store.js";
-import { isLocalHost, publicUrl } from "./urls.js";
+import { isLocalHost, publicOrigin, publicUrl } from "./urls.js";
 
 export { publicUrl } from "./urls.js";
 
@@ -110,7 +119,8 @@ const HOME_HTML = `<!doctype html>
 </main></body>
 </html>`;
 
-type Page = "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit" | "join" | "team";
+type Page =
+  "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit" | "join" | "team" | "thanks";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -121,8 +131,16 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "edit",
   "join",
   "team",
+  "thanks",
 ]);
-const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout", "edit", "join", "team"]);
+const POST_PAGES: ReadonlySet<Page> = new Set([
+  "signin",
+  "signout",
+  "edit",
+  "join",
+  "team",
+  "thanks",
+]);
 
 /** '/jerry', '/jerry/', '/jerry/card', … Anything else isn't a profile route. */
 function profileRoute(pathname: string): ProfileRoute | null {
@@ -255,6 +273,86 @@ async function handleSignIn(
   }
 }
 
+/** The boxes above the editor form: support team, then "Say thank you". */
+async function ownerBoxes(
+  env: Env,
+  data: { profileId: string; slug: string; stored: readonly { id: string; label: string }[] },
+  thanks: {
+    justSent?: boolean;
+    values?: { name: string; email: string; needId: string; note: string; markDone: boolean };
+    errors?: ThanksErrors;
+  },
+) {
+  const team = renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId));
+  const box = renderThanksSection({
+    slug: data.slug,
+    needs: data.stored.map((n) => ({ id: n.id, label: n.label })),
+    sent: await loadSentCards(env.DB, data.profileId),
+    ...thanks,
+  });
+  return html`${team}${box}`;
+}
+
+async function handleThanks(
+  request: Request,
+  env: Env,
+  url: URL,
+  slug: string,
+  now: number,
+): Promise<Response> {
+  const data = await loadEditor(env.DB, slug);
+  if (data === null) return notFound();
+  const form = await request.formData();
+  const op = form.get("op");
+  if (typeof op === "string" && op.startsWith("delete:")) {
+    await deleteThanks(env.DB, data.profileId, op);
+    return redirect(`/${data.slug}/edit#thanks`);
+  }
+  const roll = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
+  const result = await sendThanks({
+    db: env.DB,
+    profile: { id: data.profileId, displayName: data.displayName },
+    form,
+    cardUrlBase: publicOrigin(url),
+    send: mailer(env),
+    today: todayIn(DEFAULT_TIME_ZONE, new Date(now)),
+    now,
+    roll,
+  });
+  if (result.kind === "sent") return redirect(`/${data.slug}/edit?thanked=1#thanks`);
+  const str = (k: string) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v : "";
+  };
+  const errors: ThanksErrors =
+    result.kind === "limited"
+      ? [{ field: "name", message: "That's a lot of cards today. Please try again tomorrow." }]
+      : result.errors;
+  return respond(
+    renderEditor({
+      slug: data.slug,
+      displayName: data.displayName,
+      profile: data.profile,
+      needs: inputsFromStored(data.stored),
+      links: linkInputsFromStored(data.storedLinks),
+      team: await ownerBoxes(env, data, {
+        values: {
+          name: str("name"),
+          email: str("email"),
+          needId: str("need"),
+          note: str("note"),
+          markDone: form.get("done") === "1",
+        },
+        errors,
+      }),
+      issues: [],
+      saved: false,
+    }),
+    result.kind === "limited" ? 429 : 400,
+    HTML,
+  );
+}
+
 async function handleEdit(
   request: Request,
   env: Env,
@@ -273,7 +371,7 @@ async function handleEdit(
         profile: data.profile,
         needs: inputsFromStored(data.stored),
         links: linkInputsFromStored(data.storedLinks),
-        team: renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId)),
+        team: await ownerBoxes(env, data, { justSent: url.searchParams.get("thanked") === "1" }),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
       }),
@@ -297,7 +395,7 @@ async function handleEdit(
         profile: parsed.profile,
         needs,
         links,
-        team: renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId)),
+        team: await ownerBoxes(env, data, {}),
         issues,
         saved: false,
       }),
@@ -387,6 +485,19 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       : respond("ok", 200, "text/plain; charset=utf-8");
   }
 
+  const cardMatch = /^\/t\/([A-Za-z0-9_-]{43})$/.exec(url.pathname);
+  if (cardMatch?.[1]) {
+    if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+    const card = await loadCard(env.DB, cardMatch[1]);
+    if (card === null) return notFound();
+    return respond(
+      renderCardPage(card, `${publicOrigin(url)}/t/${card.id}`, publicUrl(url, card.profile.slug)),
+      200,
+      HTML,
+      PUBLIC_CACHE,
+    );
+  }
+
   const route = profileRoute(url.pathname);
   if (route === null) {
     return isRead ? notFound() : respond("Method not allowed", 405, "text/plain; charset=utf-8");
@@ -415,7 +526,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     route.page === "signin" ||
     route.page === "signout" ||
     route.page === "edit" ||
-    route.page === "team"
+    route.page === "team" ||
+    route.page === "thanks"
   ) {
     const owner = await loadOwner(env.DB, route.slug);
     if (owner === null) return notFound();
@@ -425,14 +537,16 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
       return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
     }
-    if (route.page === "team" && isRead)
+    if ((route.page === "team" || route.page === "thanks") && isRead) {
       return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+    }
     if (request.method === "POST" && !sameOrigin(request)) {
       return respond("Forbidden", 403, "text/plain; charset=utf-8");
     }
     const session = await getSession(env.DB, request, owner.id, now);
     // Only the owner edits. No session, or a member's session, goes to sign-in.
     if (session === null || session.memberId !== null) return redirect(`/${owner.slug}/signin`);
+    if (route.page === "thanks") return handleThanks(request, env, url, owner.slug, now);
     if (route.page === "team") {
       const form = await request.formData();
       const op = form.get("op");

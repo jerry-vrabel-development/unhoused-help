@@ -94,6 +94,19 @@ requester is never emailed (so the form can't be used to send mail to someone el
 honeypot field and per-IP and per-email rate limits keep out simple abuse. Member emails are only
 ever shown to the owner. Design: support team design note (0002).
 
+## Gratitude
+
+When a need is met, the owner ticks **Met** and the page moves it to **Recently met. Thank you!**, so
+visitors can see that helping works. The owner can also send a **thank-you card**: a first name,
+an email, what they helped with, and an optional note. A card is drawn from a set themed to the
+need (two common, one rare); a personal note always makes it **legendary**. The helper opens it at
+`/t/<card>` with a tap-to-open reveal (a native `<details>` element, no JavaScript; the animation is
+off under reduced motion; rarity is written out, never color alone).
+
+The surprise is in how thanks is said, not in what anyone gets for giving: nobody pays for a draw,
+cards have no cash value, and the owner chooses who gets one. The helper's email is used once to
+send the card and never stored; the unguessable card link is the only key.
+
 ## Deploy
 
 Served only at `unhoused-help.app` (Cloudflare Workers custom domain, D1 database
