@@ -11,10 +11,18 @@ import {
   requestLink,
   sameOrigin,
 } from "./auth.js";
-import { DEFAULT_TIME_ZONE, applyMove, checkEditor, todayIn, warningKey } from "../core/editor.js";
+import {
+  DEFAULT_TIME_ZONE,
+  applyMove,
+  checkEditor,
+  checkLinks,
+  todayIn,
+  warningKey,
+} from "../core/editor.js";
 import { renderCardSheet } from "./card.js";
 import {
   inputsFromStored,
+  linkInputsFromStored,
   loadEditor,
   parseEditorForm,
   renderEditor,
@@ -249,6 +257,7 @@ async function handleEdit(
         displayName: data.displayName,
         profile: data.profile,
         needs: inputsFromStored(data.stored),
+        links: linkInputsFromStored(data.storedLinks),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
       }),
@@ -258,9 +267,10 @@ async function handleEdit(
   }
 
   const form = await request.formData();
-  const parsed = parseEditorForm(form, data.stored);
+  const parsed = parseEditorForm(form, data.stored, data.storedLinks);
   const needs = applyMove(parsed.needs, parsed.op);
-  const issues = checkEditor(parsed.profile, needs);
+  const links = applyMove(parsed.links, parsed.op, "link-");
+  const issues = [...checkEditor(parsed.profile, needs), ...checkLinks(links)];
   const hasErrors = issues.some((i) => i.level === "error");
   const warningsOk = warningKey(issues) === "" || warningKey(issues) === parsed.confirmKey;
   if (hasErrors || !warningsOk) {
@@ -270,6 +280,7 @@ async function handleEdit(
         displayName: data.displayName,
         profile: parsed.profile,
         needs,
+        links,
         issues,
         saved: false,
       }),
@@ -277,11 +288,17 @@ async function handleEdit(
       HTML,
     );
   }
-  await saveEditor(env.DB, data, parsed.profile, needs, todayIn(DEFAULT_TIME_ZONE, new Date(now)));
-  // Moves keep you near what you were doing; a save shows the confirmation at the top.
-  return redirect(
-    `/${data.slug}/edit${parsed.op.startsWith("up:") || parsed.op.startsWith("down:") ? "" : "?saved=1"}`,
+  await saveEditor(
+    env.DB,
+    data,
+    parsed.profile,
+    needs,
+    todayIn(DEFAULT_TIME_ZONE, new Date(now)),
+    links,
   );
+  // Moves keep you near what you were doing; a save shows the confirmation at the top.
+  const isMove = /^(link-)?(up|down):/.test(parsed.op);
+  return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {

@@ -1,16 +1,23 @@
 import { randomToken } from "../core/auth.js";
 import {
   type FieldIssue,
+  type LinkInput,
   type NeedInput,
   type ProfileInput,
+  type StoredLink,
   type StoredNeed,
+  cleanLink,
   cleanNeed,
   contentChanged,
+  keptLinks,
   keptNeeds,
+  linkChanged,
+  linkField,
   needField,
   warningKey,
 } from "../core/editor.js";
 import { type RawHtml, html } from "../core/html.js";
+import { LINK_RULES, type LinkKind, isLinkKind } from "../core/links.js";
 import { NEED_KINDS, type NeedKind, isNeedKind } from "../core/needs.js";
 import { page } from "./layout.js";
 
@@ -20,6 +27,7 @@ export interface EditorData {
   displayName: string;
   profile: ProfileInput;
   stored: StoredNeed[];
+  storedLinks: StoredLink[];
 }
 
 export async function loadEditor(db: D1Database, slug: string): Promise<EditorData | null> {
@@ -64,7 +72,27 @@ export async function loadEditor(db: D1Database, slug: string): Promise<EditorDa
       actionUrl: r.action_url,
       updatedOn: r.updated_on,
     })),
+    storedLinks: (
+      await db
+        .prepare(
+          "SELECT id, kind, label, url FROM links WHERE profile_id = ? ORDER BY position, rowid",
+        )
+        .bind(p.id)
+        .all<{ id: string; kind: string; label: string; url: string }>()
+    ).results.map((r) => ({
+      id: r.id,
+      kind: isLinkKind(r.kind) ? r.kind : "other",
+      label: r.label,
+      url: r.url,
+    })),
   };
+}
+
+export function linkInputsFromStored(stored: readonly StoredLink[]): LinkInput[] {
+  return [
+    ...stored.map((l) => ({ id: l.id, kind: l.kind, label: l.label, url: l.url, remove: false })),
+    { id: null, kind: "", label: "", url: "", remove: false },
+  ];
 }
 
 export function inputsFromStored(stored: readonly StoredNeed[]): NeedInput[] {
@@ -109,7 +137,14 @@ function field(form: FormData, name: string): string {
 export function parseEditorForm(
   form: FormData,
   stored: readonly StoredNeed[],
-): { profile: ProfileInput; needs: NeedInput[]; op: string; confirmKey: string } {
+  storedLinks: readonly StoredLink[] = [],
+): {
+  profile: ProfileInput;
+  needs: NeedInput[];
+  links: LinkInput[];
+  op: string;
+  confirmKey: string;
+} {
   const known = new Map(stored.map((s) => [s.id, s]));
   const seen = new Set<string>();
   const needs: NeedInput[] = [];
@@ -144,9 +179,41 @@ export function parseEditorForm(
   return {
     profile: { intro: field(form, "intro"), cantUse: field(form, "cant-use") },
     needs,
+    links: parseLinks(form, storedLinks),
     op: field(form, "op") || "save",
     confirmKey: field(form, "confirm"),
   };
+}
+
+/** Same rules as needs: only this profile's link ids, in submitted order; missing ones keep stored values. */
+function parseLinks(form: FormData, stored: readonly StoredLink[]): LinkInput[] {
+  const known = new Set(stored.map((l) => l.id));
+  const seen = new Set<string>();
+  const links: LinkInput[] = [];
+  for (const raw of form.getAll("link-ids")) {
+    if (typeof raw !== "string" || !known.has(raw) || seen.has(raw)) continue;
+    seen.add(raw);
+    const p = `link:${raw}:`;
+    links.push({
+      id: raw,
+      kind: field(form, `${p}kind`),
+      label: field(form, `${p}label`),
+      url: field(form, `${p}url`),
+      remove: form.get(`${p}remove`) === "1",
+    });
+  }
+  for (const l of stored) {
+    if (!seen.has(l.id))
+      links.push({ id: l.id, kind: l.kind, label: l.label, url: l.url, remove: false });
+  }
+  links.push({
+    id: null,
+    kind: field(form, "link:new:kind"),
+    label: field(form, "link:new:label"),
+    url: field(form, "link:new:url"),
+    remove: false,
+  });
+  return links;
 }
 
 /** Writes everything in one batch. Returns false when nothing changed. */
@@ -156,6 +223,7 @@ export async function saveEditor(
   profile: ProfileInput,
   needs: readonly NeedInput[],
   today: string,
+  links: readonly LinkInput[] = linkInputsFromStored(data.storedLinks),
 ): Promise<boolean> {
   const stored = new Map(data.stored.map((s) => [s.id, s]));
   const kept = keptNeeds(needs);
@@ -219,6 +287,52 @@ export async function saveEditor(
           s.id,
           data.profileId,
         ),
+    );
+  });
+
+  // Links: delete removed, then rewrite positions; a changed or reordered link counts as a change.
+  const storedLinks = new Map(data.storedLinks.map((l) => [l.id, l]));
+  for (const l of links) {
+    if (l.id !== null && l.remove && storedLinks.has(l.id)) {
+      statements.push(
+        db.prepare("DELETE FROM links WHERE id = ? AND profile_id = ?").bind(l.id, data.profileId),
+      );
+      changed = true;
+    }
+  }
+  const keptL = keptLinks(links);
+  const storedLinkOrder = data.storedLinks
+    .map((l) => l.id)
+    .filter((id) => keptL.some((k) => k.id === id));
+  if (
+    storedLinkOrder.join("|") !==
+    keptL
+      .filter((k) => k.id !== null)
+      .map((k) => k.id)
+      .join("|")
+  )
+    changed = true;
+  keptL.forEach((l, i) => {
+    const c = cleanLink(l);
+    const s = l.id === null ? undefined : storedLinks.get(l.id);
+    if (s === undefined) {
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO links (id, profile_id, kind, label, url, position) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .bind(`l-${randomToken().slice(0, 16)}`, data.profileId, c.kind, c.label, c.url, i + 1),
+      );
+      changed = true;
+      return;
+    }
+    if (linkChanged(s, l)) changed = true;
+    statements.push(
+      db
+        .prepare(
+          "UPDATE links SET kind = ?, label = ?, url = ?, position = ? WHERE id = ? AND profile_id = ?",
+        )
+        .bind(c.kind, c.label, c.url, i + 1, s.id, data.profileId),
     );
   });
 
@@ -323,11 +437,62 @@ ${
 </fieldset>`;
 }
 
+const LINK_LABELS: Record<LinkKind, string> = {
+  venmo: "Venmo",
+  stripe: "Stripe (card)",
+  gofundme: "GoFundMe",
+  cashapp: "Cash App",
+  resume: "Resume",
+  portfolio: "Portfolio",
+  other: "Other",
+};
+
+function linkFieldset(
+  l: LinkInput,
+  index: number,
+  count: number,
+  issues: readonly FieldIssue[],
+): RawHtml {
+  const isNew = l.id === null;
+  const name = (f: string) => `link:${l.id ?? "new"}:${f}`;
+  const fid = (f: string) => linkField(l.id, f);
+  const shortLabel = l.label.trim() === "" ? `link ${String(index + 1)}` : l.label.trim();
+  const options = [
+    html`<option value=""${l.kind === "" ? html` selected` : null}>Choose…</option>`,
+    ...(Object.keys(LINK_RULES) as LinkKind[]).map(
+      (k) =>
+        html`<option value="${k}"${l.kind === k ? html` selected` : null}>${LINK_LABELS[k]}</option>`,
+    ),
+  ];
+  return html`<fieldset class="need">
+<legend>${isNew ? "Add a link" : html`Link ${String(index + 1)}: ${l.label.trim() === "" ? "untitled" : l.label.trim()}`}</legend>
+${isNew ? null : html`<input type="hidden" name="link-ids" value="${l.id ?? ""}">`}
+${control(issues, fid("kind"), "Type", (a) => html`<select ${a} name="${name("kind")}">${options}</select>`)}
+${control(issues, fid("label"), "Button text", (a) => html`<input ${a} name="${name("label")}" value="${l.label}" maxlength="80" autocomplete="off">`)}
+${control(issues, fid("url"), "Link (https://…)", (a) => html`<input ${a} name="${name("url")}" value="${l.url}" type="url" inputmode="url" autocomplete="off">`)}
+${
+  isNew
+    ? null
+    : html`<div class="row">${
+        index > 0
+          ? html`<button type="submit" name="op" value="${`link-up:${l.id ?? ""}`}" aria-label="${`Move ${shortLabel} up`}">↑ Move up</button>`
+          : null
+      }${
+        index < count - 1
+          ? html`<button type="submit" name="op" value="${`link-down:${l.id ?? ""}`}" aria-label="${`Move ${shortLabel} down`}">↓ Move down</button>`
+          : null
+      }</div>
+<div class="check"><input type="checkbox" id="${fid("remove")}" name="${name("remove")}" value="1"${l.remove ? html` checked` : null}><label for="${fid("remove")}">Remove this link when I save</label></div>`
+}
+</fieldset>`;
+}
+
 export function renderEditor(opts: {
   slug: string;
   displayName: string;
   profile: ProfileInput;
   needs: readonly NeedInput[];
+  links?: readonly LinkInput[];
   issues: readonly FieldIssue[];
   saved: boolean;
 }): string {
@@ -335,6 +500,15 @@ export function renderEditor(opts: {
   const errors = issues.filter((i) => i.level === "error");
   const warnings = issues.filter((i) => i.level === "warning");
   const existing = needs.filter((n) => n.id !== null);
+  const links = opts.links ?? [];
+  const existingLinks = links.filter((l) => l.id !== null);
+  const newLink = links.find((l) => l.id === null) ?? {
+    id: null,
+    kind: "",
+    label: "",
+    url: "",
+    remove: false,
+  };
 
   const summary =
     issues.length === 0
@@ -361,6 +535,11 @@ ${summary}
 <p class="meta">Most needed first. Only needs you change get today's date.</p>
 ${existing.map((n, i) => needFieldset(n, i, existing.length, issues))}
 ${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false }, existing.length, existing.length + 1, issues)}
+<button type="submit" name="op" value="save" class="primary">Save</button>
+<h2 id="links">Links</h2>
+<p class="meta">Venmo, Stripe, GoFundMe and Cash App show under Give; resume and portfolio under Help me find work. Payment links must be the real site.</p>
+${existingLinks.map((l, i) => linkFieldset(l, i, existingLinks.length, issues))}
+${linkFieldset(newLink, existingLinks.length, existingLinks.length + 1, issues)}
 <button type="submit" name="op" value="save" class="primary">Save</button>
 <h2>About you</h2>
 ${control(issues, "intro", "Intro", (a) => html`<textarea ${a} name="intro" rows="5">${profile.intro}</textarea>`)}

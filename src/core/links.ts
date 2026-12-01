@@ -15,6 +15,17 @@ export const LINK_RULES = {
 
 export type LinkKind = keyof typeof LINK_RULES;
 
+/** How each kind is named to people. */
+export const LINK_NAMES: Readonly<Record<LinkKind, string>> = {
+  venmo: "Venmo",
+  stripe: "Stripe",
+  gofundme: "GoFundMe",
+  cashapp: "Cash App",
+  resume: "resume",
+  portfolio: "portfolio",
+  other: "",
+};
+
 export function isLinkKind(value: unknown): value is LinkKind {
   return typeof value === "string" && Object.hasOwn(LINK_RULES, value);
 }
@@ -40,7 +51,7 @@ export function validateLink(kind: unknown, rawUrl: unknown): LinkResult {
   if (allowed !== null && !allowed.includes(url.hostname)) {
     return {
       ok: false,
-      reason: `A ${kind} link must be on ${allowed.join(" or ")}.`,
+      reason: `A ${LINK_NAMES[kind]} link must be on ${allowed.join(" or ")}.`,
     };
   }
   return { ok: true, url: url.toString() };

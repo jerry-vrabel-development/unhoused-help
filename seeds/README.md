@@ -9,4 +9,5 @@
   npx wrangler d1 execute DB --remote --file seeds/<name>.local.sql
   ```
 
-Real people's details never go in this repo.
+Real people's details never go in this repo. Once a profile exists, its owner edits everything at
+`/<name>/edit`; the SQL file is only needed to create the profile.

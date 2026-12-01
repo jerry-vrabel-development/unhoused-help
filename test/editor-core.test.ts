@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_NEEDS,
   type NeedInput,
+  type LinkInput,
+  MAX_LINKS,
   applyMove,
   checkEditor,
+  checkLinks,
+  cleanLink,
+  keptLinks,
+  linkChanged,
   contentChanged,
   keptNeeds,
   todayIn,
@@ -150,5 +156,82 @@ describe("warningKey", () => {
       { field: "a", level: "warning" as const, message: "1" },
     ];
     expect(warningKey(w)).toBe(warningKey([...w].reverse()));
+  });
+});
+
+describe("links in the editor", () => {
+  const link = (over: Partial<LinkInput> = {}): LinkInput => ({
+    id: "l1",
+    kind: "venmo",
+    label: "Venmo",
+    url: "https://venmo.com/u/sam",
+    remove: false,
+    ...over,
+  });
+
+  it("a valid link has no issues; an empty add row is ignored", () => {
+    expect(checkLinks([link(), link({ id: null, kind: "", label: "", url: "" })])).toEqual([]);
+  });
+
+  it("rejects look-alike payment sites, http, missing text and unknown types", () => {
+    const issues = checkLinks([
+      link({ url: "https://venmo.example.com/u/sam" }),
+      link({ id: "l2", kind: "resume", url: "http://example.org/r.pdf" }),
+      link({ id: "l3", label: " " }),
+      link({ id: "l4", kind: "paypal" }),
+    ]);
+    expect(issues.map((i) => `${i.field}:${i.level}`)).toEqual([
+      "link-l1-url:error",
+      "link-l2-url:error",
+      "link-l3-label:error",
+      "link-l4-kind:error",
+    ]);
+  });
+
+  it("a half-filled add row is checked", () => {
+    expect(
+      checkLinks([link({ id: null, kind: "resume", label: "", url: "https://example.org/r.pdf" })]),
+    ).toEqual([expect.objectContaining({ field: "link-new-label", level: "error" })]);
+  });
+
+  it("runs the safety checks on button text", () => {
+    expect(checkLinks([link({ label: "Call 773-555-1234" })])).toContainEqual(
+      expect.objectContaining({ field: "link-l1-label", level: "error" }),
+    );
+  });
+
+  it("caps the number of links", () => {
+    const many = Array.from({ length: MAX_LINKS + 1 }, (_, i) => link({ id: String(i) }));
+    expect(checkLinks(many)).toContainEqual(expect.objectContaining({ field: "links" }));
+  });
+
+  it("keeps, cleans and compares links", () => {
+    expect(
+      keptLinks([
+        link(),
+        link({ id: "x", remove: true }),
+        link({ id: null, label: "", url: "" }),
+      ]).map((l) => l.id),
+    ).toEqual(["l1"]);
+    expect(cleanLink(link({ label: " Venmo ", url: " https://VENMO.com/u/sam " }))).toEqual({
+      kind: "venmo",
+      label: "Venmo",
+      url: "https://venmo.com/u/sam",
+    });
+    const stored = {
+      id: "l1",
+      kind: "venmo" as const,
+      label: "Venmo",
+      url: "https://venmo.com/u/sam",
+    };
+    expect(linkChanged(stored, link({ label: " Venmo " }))).toBe(false);
+    expect(linkChanged(stored, link({ label: "Venmo @sam" }))).toBe(true);
+  });
+
+  it("link moves use their own prefix and don't move needs", () => {
+    const links = [link({ id: "a" }), link({ id: "b" }), link({ id: null })];
+    expect(applyMove(links, "link-up:b", "link-").map((l) => l.id)).toEqual(["b", "a", null]);
+    expect(applyMove(links, "up:b", "link-").map((l) => l.id)).toEqual(["a", "b", null]);
+    expect(applyMove(links, "link-up:b").map((l) => l.id)).toEqual(["a", "b", null]);
   });
 });

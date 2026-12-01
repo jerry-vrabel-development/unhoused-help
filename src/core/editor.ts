@@ -1,4 +1,5 @@
 import { validateNeedAction } from "./actions.js";
+import { type LinkKind, isLinkKind, validateLink } from "./links.js";
 import { LIMITS, type NeedKind, isNeedKind } from "./needs.js";
 import { checkText } from "./safety.js";
 
@@ -103,10 +104,19 @@ export function checkEditor(profile: ProfileInput, needs: readonly NeedInput[]):
   return issues;
 }
 
-/** "up:<id>" / "down:<id>" swaps that need with its neighbour; anything else leaves the order alone. */
-export function applyMove(needs: readonly NeedInput[], op: string): NeedInput[] {
-  const list = [...needs];
-  const m = /^(up|down):(.+)$/.exec(op);
+/**
+ * "up:<id>" / "down:<id>" (or with a prefix, e.g. "link-up:<id>") swaps that
+ * item with its neighbour; anything else leaves the order alone. The trailing
+ * "add" row (id null) never moves.
+ */
+export function applyMove<T extends { id: string | null }>(
+  items: readonly T[],
+  op: string,
+  prefix = "",
+): T[] {
+  const list = [...items];
+  if (!op.startsWith(prefix)) return list;
+  const m = /^(up|down):(.+)$/.exec(op.slice(prefix.length));
   if (!m) return list;
   const i = list.findIndex((n) => n.id === m[2]);
   const j = m[1] === "up" ? i - 1 : i + 1;
@@ -171,4 +181,72 @@ export function warningKey(issues: readonly FieldIssue[]): string {
     .map((i) => `${i.field}:${i.message}`)
     .sort()
     .join("\n");
+}
+
+/* ---------- Links (donation, resume, portfolio, other) ---------- */
+
+export interface LinkInput {
+  /** null for the "Add a link" row. */
+  id: string | null;
+  kind: string;
+  label: string;
+  url: string;
+  remove: boolean;
+}
+
+export interface StoredLink {
+  id: string;
+  kind: LinkKind;
+  label: string;
+  url: string;
+}
+
+export const MAX_LINKS = 12;
+
+export function linkField(id: string | null, name: string): string {
+  return `link-${id ?? "new"}-${name}`;
+}
+
+/** Links that will exist after saving: not removed, and the new row only if anything was typed in it. */
+export function keptLinks(links: readonly LinkInput[]): LinkInput[] {
+  return links.filter(
+    (l) => !l.remove && (l.id !== null || l.label.trim() !== "" || l.url.trim() !== ""),
+  );
+}
+
+export function checkLinks(links: readonly LinkInput[]): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  const kept = keptLinks(links);
+  if (kept.length > MAX_LINKS) {
+    issues.push({
+      field: "links",
+      level: "error",
+      message: `Keep it to ${String(MAX_LINKS)} links or fewer.`,
+    });
+  }
+  for (const l of kept) {
+    if (!isLinkKind(l.kind))
+      issues.push({ field: linkField(l.id, "kind"), level: "error", message: "Pick a type." });
+    if (l.label.trim() === "")
+      issues.push({ field: linkField(l.id, "label"), level: "error", message: "Add button text." });
+    issues.push(...textIssues(linkField(l.id, "label"), l.label, LIMITS.linkLabel));
+    if (isLinkKind(l.kind)) {
+      const checked = validateLink(l.kind, l.url);
+      if (!checked.ok)
+        issues.push({ field: linkField(l.id, "url"), level: "error", message: checked.reason });
+    }
+  }
+  return issues;
+}
+
+/** Normalized values to save (only called on links that passed checkLinks). */
+export function cleanLink(l: LinkInput): { kind: LinkKind; label: string; url: string } {
+  const kind: LinkKind = isLinkKind(l.kind) ? l.kind : "other";
+  const checked = validateLink(kind, l.url);
+  return { kind, label: l.label.trim(), url: checked.ok ? checked.url : l.url.trim() };
+}
+
+export function linkChanged(stored: StoredLink, input: LinkInput): boolean {
+  const c = cleanLink(input);
+  return c.kind !== stored.kind || c.label !== stored.label || c.url !== stored.url;
 }

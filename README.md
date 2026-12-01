@@ -13,9 +13,8 @@ person #2 is a new row of data, not a rebuild.
 
 **Early.** Public profile pages work: needs in priority order, an "I can help with this" email on
 each one, offers, donation and job links, sharing, and printable QR cards (`/<name>/card`). The
-owner signs in by email link and edits needs, intro and the can't-take line from a phone at
-`/<name>/edit`. Links (donation, resume) are still set with a private SQL file (see
-[seeds/README.md](seeds/README.md)); the support team comes next.
+owner signs in by email link and edits needs, links, intro and the can't-take line from a phone at
+`/<name>/edit`. The support team comes next.
 
 ## Safety rules
 
@@ -78,7 +77,8 @@ Wrangler writes outgoing email to `.wrangler/tmp/email/` and prints the path.
 ## Editor
 
 `/<name>/edit` is one plain HTML form (no JavaScript): reorder with Move up / Move down buttons
-(not drag-only), show or hide, add, remove, and edit each need and its optional button. Every
+(not drag-only), show or hide, add, remove, and edit each need and its optional button, and the
+same for links (payment links must be the real site). Every
 button saves the whole form, so nothing typed is lost. The same safety checks as the public page
 run on save: phone numbers block it; addresses, times and routines need **Save anyway**, which only
 approves the exact warnings shown. Only needs whose content changed get a new "Updated" date, in
