@@ -16,5 +16,13 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Sign-in emails: Cloudflare Email Service. Onboard the domain once with
+  // `npx wrangler email sending enable unhoused-help.app` before deploying.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["no-reply@unhoused-help.app"],
+    },
+  ],
   // R2 (photos) arrives with the PR that uses it.
 }
