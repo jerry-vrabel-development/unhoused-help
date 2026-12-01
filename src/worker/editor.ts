@@ -493,6 +493,7 @@ export function renderEditor(opts: {
   profile: ProfileInput;
   needs: readonly NeedInput[];
   links?: readonly LinkInput[];
+  team?: RawHtml;
   issues: readonly FieldIssue[];
   saved: boolean;
 }): string {
@@ -529,6 +530,7 @@ ${
     html`<h1>Edit your page</h1>
 <p><a href="${`/${slug}`}">View /${slug}</a></p>
 ${summary}
+${opts.team ?? null}
 <form method="post" action="${`/${slug}/edit`}" novalidate>
 <button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
 <h2 id="needs">What helps right now</h2>
