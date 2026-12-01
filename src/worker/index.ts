@@ -1,6 +1,7 @@
 import { html } from "../core/html.js";
 import { qrSvg } from "../core/qr.js";
 import { validateSlug } from "../core/slug.js";
+import { clearedSessionCookie } from "../core/auth.js";
 import {
   type ProfileOwner,
   consumeToken,
@@ -22,11 +23,27 @@ import {
 import { renderCardSheet } from "./card.js";
 import {
   applyTeamAction,
+  isMemberOp,
   loadMembers,
   renderJoinPage,
   renderTeamSection,
   requestToJoin,
+  sendWelcome,
 } from "./team.js";
+import {
+  type Draft,
+  type TeamProfile,
+  type Viewer,
+  deletePost,
+  leaveTeam,
+  loadMemberNames,
+  loadPosts,
+  loadViewer,
+  postMessage,
+  renderTeamPage,
+  setEmailUpdates,
+} from "./thread.js";
+import { THREAD_LIMITS } from "../core/thread.js";
 import {
   type ThanksErrors,
   deleteThanks,
@@ -176,14 +193,14 @@ function signInForm(slug: string, message: string | null, status = 200): Respons
   return respond(
     page(
       "Sign in",
-      html`<h1>Sign in to edit /${slug}</h1>
+      html`<h1>Sign in to /${slug}</h1>
 ${message === null ? null : html`<p class="notice" role="status">${message}</p>`}
 <form method="post" action="${`/${slug}/signin`}">
 <label for="email">Your email</label>
 <input id="email" name="email" type="email" autocomplete="email" required>
 <button type="submit">Email me a sign-in link</button>
 </form>
-<p class="meta">Only the owner of this page can sign in. You'll get a link that works once and expires in 15 minutes.</p>
+<p class="meta">For the owner of this page and approved support team members. You'll get a link that works once and expires in 15 minutes.</p>
 <p><a href="${`/${slug}`}">Back to the page</a></p>`,
     ),
     status,
@@ -210,7 +227,7 @@ async function handleSignIn(
     return respond(
       page(
         "Sign in",
-        html`<h1>Sign in to edit /${slug}</h1>
+        html`<h1>Sign in to /${slug}</h1>
 <form method="post" action="${`/${slug}/signin`}">
 <input type="hidden" name="token" value="${token}">
 <button type="submit">Sign in</button>
@@ -229,8 +246,11 @@ async function handleSignIn(
 
   if (form.has("token")) {
     const result = await consumeToken({ db: env.DB, owner, rawToken: form.get("token"), ip, now });
-    if (result.kind === "ok")
-      return redirect(`/${slug}/edit`, 303, { "Set-Cookie": result.cookie });
+    if (result.kind === "ok") {
+      // The owner edits the page; members go to the team page.
+      const to = result.memberId === null ? "edit" : "team";
+      return redirect(`/${slug}/${to}`, 303, { "Set-Cookie": result.cookie });
+    }
     if (result.kind === "limited") return signInForm(slug, TOO_MANY, 429);
     return signInForm(
       slug,
@@ -278,17 +298,19 @@ async function ownerBoxes(
   env: Env,
   data: { profileId: string; slug: string; stored: readonly { id: string; label: string }[] },
   thanks: {
+    teamNotice?: string | null;
     justSent?: boolean;
     values?: { name: string; email: string; needId: string; note: string; markDone: boolean };
     errors?: ThanksErrors;
   },
 ) {
-  const team = renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId));
+  const { teamNotice = null, ...rest } = thanks;
+  const team = renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId), teamNotice);
   const box = renderThanksSection({
     slug: data.slug,
     needs: data.stored.map((n) => ({ id: n.id, label: n.label })),
     sent: await loadSentCards(env.DB, data.profileId),
-    ...thanks,
+    ...rest,
   });
   return html`${team}${box}`;
 }
@@ -371,7 +393,10 @@ async function handleEdit(
         profile: data.profile,
         needs: inputsFromStored(data.stored),
         links: linkInputsFromStored(data.storedLinks),
-        team: await ownerBoxes(env, data, { justSent: url.searchParams.get("thanked") === "1" }),
+        team: await ownerBoxes(env, data, {
+          justSent: url.searchParams.get("thanked") === "1",
+          teamNotice: TEAM_NOTICES[url.searchParams.get("team") ?? ""] ?? null,
+        }),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
       }),
@@ -414,6 +439,136 @@ async function handleEdit(
   // Moves keep you near what you were doing; a save shows the confirmation at the top.
   const isMove = /^(link-)?(up|down):/.test(parsed.op);
   return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
+}
+
+const TEAM_NOTICES: Readonly<Record<string, string>> = {
+  welcomed: "Welcome email sent.",
+  "not-sent":
+    "The welcome email couldn't be sent (or was sent 3 times today). They can still sign in on the team page with their email.",
+};
+
+/** Owner-only: approve, decline, remove, and (re)send welcome emails. Then back to the editor. */
+async function handleMemberOp(
+  env: Env,
+  url: URL,
+  owner: ProfileOwner,
+  op: string,
+  now: number,
+): Promise<Response> {
+  const result = await applyTeamAction(env.DB, owner.id, op, now);
+  if (result.welcome === null) return redirect(`/${owner.slug}/edit#team`);
+  const profile = await env.DB.prepare("SELECT display_name FROM profiles WHERE id = ?")
+    .bind(owner.id)
+    .first<{ display_name: string }>();
+  const pageUrl = publicUrl(url, owner.slug);
+  const ok = await sendWelcome({
+    db: env.DB,
+    profile: { id: owner.id, displayName: profile?.display_name ?? owner.slug },
+    memberId: result.welcome,
+    pageAddress: pageUrl.replace(/^https?:\/\//, ""),
+    teamUrl: `${pageUrl}/team`,
+    send: mailer(env),
+    now,
+  });
+  return redirect(`/${owner.slug}/edit?team=${ok ? "welcomed" : "not-sent"}#team`);
+}
+
+const POST_NOTICES: Readonly<Record<string, string>> = {
+  posted: "Posted.",
+  deleted: "Deleted.",
+  "emails-on": "Update emails are on.",
+  "emails-off": "Update emails are off. Updates still show here.",
+};
+
+/** The team page (GET) and everything posted to it by the owner or a member. */
+async function handleTeam(
+  request: Request,
+  env: Env,
+  url: URL,
+  owner: ProfileOwner,
+  viewer: Viewer,
+  now: number,
+): Promise<Response> {
+  const row = await env.DB.prepare("SELECT display_name FROM profiles WHERE id = ?")
+    .bind(owner.id)
+    .first<{ display_name: string }>();
+  const profile: TeamProfile = {
+    id: owner.id,
+    slug: owner.slug,
+    displayName: row?.display_name ?? owner.slug,
+  };
+  const teamPath = `/${owner.slug}/team`;
+  const show = async (draft: Draft | undefined, notice: string | null, status: number) =>
+    respond(
+      renderTeamPage({
+        profile,
+        viewer,
+        updates: await loadPosts(env.DB, owner.id, "update", THREAD_LIMITS.updatesShown),
+        messages: await loadPosts(env.DB, owner.id, "message", THREAD_LIMITS.shown),
+        memberNames: await loadMemberNames(env.DB, owner.id),
+        timeZone: DEFAULT_TIME_ZONE,
+        draft,
+        notice,
+      }),
+      status,
+      HTML,
+    );
+
+  if (request.method !== "POST") {
+    const key = url.searchParams.get("done") ?? "";
+    const emailed = url.searchParams.get("emailed");
+    let notice = POST_NOTICES[key] ?? null;
+    if (key === "posted" && emailed !== null && /^\d{1,3}$/.test(emailed)) {
+      notice = `Update posted and emailed to ${emailed} ${emailed === "1" ? "member" : "members"}.`;
+    }
+    return show(undefined, notice, 200);
+  }
+
+  const form = await request.formData();
+  const opValue = form.get("op");
+  const op = typeof opValue === "string" ? opValue : "";
+
+  if (op === "post") {
+    const result = await postMessage({
+      db: env.DB,
+      profile,
+      viewer,
+      form,
+      teamUrl: `${publicUrl(url, owner.slug)}/team`,
+      send: mailer(env),
+      now,
+    });
+    if (result.kind === "draft") return show(result.draft, null, result.status);
+    const wasUpdate = viewer.kind === "owner" && form.get("update") === "1";
+    return redirect(
+      `${teamPath}?done=posted${wasUpdate ? `&emailed=${String(result.emailed)}` : ""}`,
+    );
+  }
+  if (op.startsWith("delete-post:")) {
+    await deletePost(env.DB, owner.id, viewer, op);
+    return redirect(`${teamPath}?done=deleted`);
+  }
+  if (viewer.kind === "member" && (op === "emails-on" || op === "emails-off")) {
+    await setEmailUpdates(env.DB, owner.id, viewer.id, op === "emails-on");
+    return redirect(`${teamPath}?done=${op}`);
+  }
+  if (viewer.kind === "member" && op === "leave") {
+    if (form.get("sure") !== "1") return redirect(teamPath);
+    await leaveTeam(env.DB, owner.id, viewer.id);
+    return respond(
+      page(
+        "You've left the team",
+        html`<h1>You've left the team</h1>
+<p class="notice" role="status">Your name and email are deleted, and you're signed out. Thank you for the help you gave.</p>
+<p><a href="${`/${owner.slug}`}">Back to the page</a></p>`,
+      ),
+      200,
+      HTML,
+      "no-store",
+      { "Set-Cookie": clearedSessionCookie() },
+    );
+  }
+  return redirect(teamPath);
 }
 
 async function handleJoin(
@@ -537,22 +692,29 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
       return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
     }
-    if ((route.page === "team" || route.page === "thanks") && isRead) {
+    if (route.page === "thanks" && isRead) {
       return respond("Method not allowed", 405, "text/plain; charset=utf-8");
     }
     if (request.method === "POST" && !sameOrigin(request)) {
       return respond("Forbidden", 403, "text/plain; charset=utf-8");
     }
     const session = await getSession(env.DB, request, owner.id, now);
-    // Only the owner edits. No session, or a member's session, goes to sign-in.
-    if (session === null || session.memberId !== null) return redirect(`/${owner.slug}/signin`);
-    if (route.page === "thanks") return handleThanks(request, env, url, owner.slug, now);
+    if (session === null) return redirect(`/${owner.slug}/signin`);
     if (route.page === "team") {
-      const form = await request.formData();
-      const op = form.get("op");
-      await applyTeamAction(env.DB, owner.id, typeof op === "string" ? op : "", now);
-      return redirect(`/${owner.slug}/edit#team`);
+      const viewer = await loadViewer(env.DB, owner.id, session.memberId);
+      if (viewer === null) return redirect(`/${owner.slug}/signin`);
+      if (request.method === "POST" && viewer.kind === "owner") {
+        // Peek at the op without consuming the body for the thread handler.
+        const op = (await request.clone().formData()).get("op");
+        if (typeof op === "string" && isMemberOp(op)) {
+          return handleMemberOp(env, url, owner, op, now);
+        }
+      }
+      return handleTeam(request, env, url, owner, viewer, now);
     }
+    // Only the owner edits the page. Members go to the team page.
+    if (session.memberId !== null) return redirect(`/${owner.slug}/team`);
+    if (route.page === "thanks") return handleThanks(request, env, url, owner.slug, now);
     return handleEdit(request, env, url, owner.slug, now);
   }
 

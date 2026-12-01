@@ -75,9 +75,22 @@ export type LinkRequestResult =
   | { kind: "limited" }
   | { kind: "dev-link"; link: string };
 
+/** The id of an approved (active) support team member with this email, or null. */
+export async function activeMemberId(
+  db: D1Database,
+  profileId: string,
+  email: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT id FROM members WHERE profile_id = ? AND email = ? AND status = 'active'")
+    .bind(profileId, normalizeEmail(email))
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
 /**
- * Asks for a sign-in link. Only the profile owner's email gets one, but the
- * answer looks the same either way.
+ * Asks for a sign-in link. Only the profile owner and approved support team
+ * members get one, but the answer looks the same either way.
  */
 export async function requestLink(opts: {
   db: D1Database;
@@ -101,7 +114,12 @@ export async function requestLink(opts: {
   if (!(await allow(db, emailKey, LIMITS.linkPerEmailPerHour, HOUR, now)))
     return { kind: "limited" };
 
-  if (email !== normalizeEmail(owner.ownerEmail)) return { kind: "sent" };
+  if (
+    email !== normalizeEmail(owner.ownerEmail) &&
+    (await activeMemberId(db, owner.id, email)) === null
+  ) {
+    return { kind: "sent" };
+  }
 
   await db.prepare("DELETE FROM login_tokens WHERE expires_at < ?").bind(now).run();
   const token = randomToken();
@@ -124,9 +142,14 @@ export async function requestLink(opts: {
 }
 
 export type ConsumeResult =
-  { kind: "ok"; cookie: string } | { kind: "expired" } | { kind: "limited" };
+  | { kind: "ok"; cookie: string; memberId: string | null }
+  | { kind: "expired" }
+  | { kind: "limited" };
 
-/** Trades a one-time link token for a session. The email must still be the owner's. */
+/**
+ * Trades a one-time link token for a session. The email must still be the
+ * owner's, or an active member's (someone removed after asking gets nothing).
+ */
 export async function consumeToken(opts: {
   db: D1Database;
   owner: ProfileOwner;
@@ -155,16 +178,21 @@ export async function consumeToken(opts: {
     )
     .bind(now, hash, owner.id, now)
     .first<{ email: string }>();
-  if (used === null || used.email !== normalizeEmail(owner.ownerEmail)) return { kind: "expired" };
+  if (used === null) return { kind: "expired" };
+  let memberId: string | null = null;
+  if (used.email !== normalizeEmail(owner.ownerEmail)) {
+    memberId = await activeMemberId(db, owner.id, used.email);
+    if (memberId === null) return { kind: "expired" };
+  }
 
   const session = randomToken();
   await db
     .prepare(
-      "INSERT INTO sessions (token_hash, profile_id, member_id, created_at, expires_at) VALUES (?, ?, NULL, ?, ?)",
+      "INSERT INTO sessions (token_hash, profile_id, member_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
     )
-    .bind(await sha256Hex(session), owner.id, now, now + SESSION_TTL_MS)
+    .bind(await sha256Hex(session), owner.id, memberId, now, now + SESSION_TTL_MS)
     .run();
-  return { kind: "ok", cookie: sessionCookie(session) };
+  return { kind: "ok", cookie: sessionCookie(session), memberId };
 }
 
 export async function getSession(

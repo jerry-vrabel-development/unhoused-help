@@ -235,8 +235,13 @@ describe("the owner reviews requests", () => {
     await signInOwner();
     const res = await req("/demo/team", { op: `approve:${id}` });
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/demo/edit#team");
+    expect(res.headers.get("Location")).toBe("/demo/edit?team=welcomed#team");
     expect((await members())[0]).toMatchObject({ status: "active" });
+    // Approving sends the new member a welcome note pointing at the team page.
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe("maria@example.org");
+    expect(sent[0]?.text).toContain("https://unhoused-help.app/demo/team");
+    expect(await (await req("/demo/edit?team=welcomed")).text()).toContain("Welcome email sent.");
     expect(await (await req("/demo/edit")).text()).toContain("On the team (1)");
 
     await db
@@ -278,7 +283,8 @@ describe("the owner reviews requests", () => {
     expect(
       (await req("/demo/team", { op: `approve:${id}` }, { "Sec-Fetch-Site": "cross-site" })).status,
     ).toBe(403);
-    expect((await req("/demo/team")).status).toBe(405);
+    // GET is the team page now (PR 10); member management still needs the owner.
+    expect((await req("/demo/team")).status).toBe(200);
     await db.prepare("UPDATE sessions SET member_id = 'm-someone'").run();
     expect((await req("/demo/team", { op: `approve:${id}` })).headers.get("Location")).toBe(
       "/demo/signin",

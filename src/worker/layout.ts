@@ -40,6 +40,13 @@ ul.members { padding-left: 1.25rem; }
 ul.members li { margin: 0 0 .5rem; }
 form.inline { display: inline; }
 form.inline button { min-height: 2.75rem; margin: 0 0 0 .5rem; padding: .375rem .75rem; }
+ol.posts { list-style: none; padding: 0; margin: 0 0 1.5rem; }
+li.post { border-top: 1px solid var(--line); padding: .75rem 0; }
+li.post .meta { margin: 0 0 .25rem; }
+li.post .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .5rem; }
+form.inline-end button { min-height: 2.75rem; margin: 0; padding: .375rem .75rem; }
+.notice h3 { font-size: 1.0625rem; margin: 0 0 .5rem; }
+.notice ul { margin: 0 0 .5rem; padding-left: 1.25rem; }
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */

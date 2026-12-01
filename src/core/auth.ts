@@ -50,7 +50,7 @@ export function signInEmail(
     to,
     subject: `Your sign-in link for ${pageAddress}`,
     text: [
-      `Here's your link to sign in and edit ${pageAddress}:`,
+      `Here's your link to sign in to ${pageAddress}:`,
       "",
       link,
       "",
