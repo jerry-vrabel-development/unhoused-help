@@ -45,6 +45,16 @@ import {
 } from "./thread.js";
 import { THREAD_LIMITS } from "../core/thread.js";
 import {
+  claimNeed,
+  loadClaimNames,
+  loadMyCards,
+  loadTeamNeeds,
+  releaseNeed,
+  renderMyCards,
+  renderNeedsSection,
+  thankClaimers,
+} from "./claims.js";
+import {
   type ThanksErrors,
   deleteThanks,
   loadCard,
@@ -357,6 +367,7 @@ async function handleThanks(
       profile: data.profile,
       needs: inputsFromStored(data.stored),
       links: linkInputsFromStored(data.storedLinks),
+      claims: await loadClaimNames(env.DB, data.profileId),
       team: await ownerBoxes(env, data, {
         values: {
           name: str("name"),
@@ -393,6 +404,7 @@ async function handleEdit(
         profile: data.profile,
         needs: inputsFromStored(data.stored),
         links: linkInputsFromStored(data.storedLinks),
+        claims: await loadClaimNames(env.DB, data.profileId),
         team: await ownerBoxes(env, data, {
           justSent: url.searchParams.get("thanked") === "1",
           teamNotice: TEAM_NOTICES[url.searchParams.get("team") ?? ""] ?? null,
@@ -420,6 +432,7 @@ async function handleEdit(
         profile: parsed.profile,
         needs,
         links,
+        claims: await loadClaimNames(env.DB, data.profileId),
         team: await ownerBoxes(env, data, {}),
         issues,
         saved: false,
@@ -436,8 +449,18 @@ async function handleEdit(
     todayIn(DEFAULT_TIME_ZONE, new Date(now)),
     links,
   );
+  // A claimed need that is now met earns its claimer a thank-you card.
+  const cards = await thankClaimers({
+    db: env.DB,
+    profile: { id: data.profileId, displayName: data.displayName },
+    cardUrlBase: publicOrigin(url),
+    send: mailer(env),
+    now,
+    roll: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+  });
   // Moves keep you near what you were doing; a save shows the confirmation at the top.
   const isMove = /^(link-)?(up|down):/.test(parsed.op);
+  if (cards > 0) return redirect(`/${data.slug}/edit?saved=1&thanked=1`);
   return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
 }
 
@@ -478,6 +501,11 @@ const POST_NOTICES: Readonly<Record<string, string>> = {
   deleted: "Deleted.",
   "emails-on": "Update emails are on.",
   "emails-off": "Update emails are off. Updates still show here.",
+  claimed: "It's yours. Thank you! Use the thread if you need to coordinate.",
+  taken: "Someone else just took that one.",
+  limit: "You're already on 5 needs. Release one first.",
+  gone: "That need isn't open anymore.",
+  released: "Released. It's open again.",
 };
 
 /** The team page (GET) and everything posted to it by the owner or a member. */
@@ -509,6 +537,16 @@ async function handleTeam(
         timeZone: DEFAULT_TIME_ZONE,
         draft,
         notice,
+        needs: renderNeedsSection(
+          owner.slug,
+          profile.displayName,
+          await loadTeamNeeds(env.DB, owner.id),
+          viewer,
+        ),
+        myCards:
+          viewer.kind === "member"
+            ? renderMyCards(await loadMyCards(env.DB, owner.id, viewer.id))
+            : null,
       }),
       status,
       HTML,
@@ -543,6 +581,14 @@ async function handleTeam(
     return redirect(
       `${teamPath}?done=posted${wasUpdate ? `&emailed=${String(result.emailed)}` : ""}`,
     );
+  }
+  if (viewer.kind === "member" && op.startsWith("claim:")) {
+    const result = await claimNeed(env.DB, owner.id, viewer.id, op.slice("claim:".length), now);
+    return redirect(`${teamPath}?done=${result}#needs-h`);
+  }
+  if (op.startsWith("release:")) {
+    await releaseNeed(env.DB, owner.id, viewer, op.slice("release:".length));
+    return redirect(`${teamPath}?done=released#needs-h`);
   }
   if (op.startsWith("delete-post:")) {
     await deletePost(env.DB, owner.id, viewer, op);

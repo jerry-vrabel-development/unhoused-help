@@ -4,6 +4,7 @@ import { TEAM_LIMITS, checkJoin, joinRequestEmail } from "../core/team.js";
 import { welcomeEmail } from "../core/thread.js";
 import { allow } from "./auth.js";
 import { page } from "./layout.js";
+import { forgetMemberStatements } from "./claims.js";
 import { allowWelcome } from "./thread.js";
 
 export interface Member {
@@ -216,7 +217,10 @@ export async function applyTeamAction(
     .bind(id, profileId)
     .run();
   if (r.meta.changes > 0 && action === "remove") {
-    await db.prepare("DELETE FROM sessions WHERE member_id = ?").bind(id).run();
+    await db.batch([
+      db.prepare("DELETE FROM sessions WHERE member_id = ?").bind(id),
+      ...forgetMemberStatements(db, id),
+    ]);
   }
   return { changed: r.meta.changes > 0, welcome: null };
 }
