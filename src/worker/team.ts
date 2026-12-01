@@ -1,8 +1,10 @@
 import { randomToken, sha256Hex } from "../core/auth.js";
 import { type RawHtml, html } from "../core/html.js";
 import { TEAM_LIMITS, checkJoin, joinRequestEmail } from "../core/team.js";
+import { welcomeEmail } from "../core/thread.js";
 import { allow } from "./auth.js";
 import { page } from "./layout.js";
+import { allowWelcome } from "./thread.js";
 
 export interface Member {
   id: string;
@@ -167,16 +169,35 @@ export async function requestToJoin(opts: {
   return { kind: "done" };
 }
 
-/** Owner actions: "approve:<id>", "decline:<id>" (deletes), "remove:<id>" (deletes). */
+/** True for the ops only the owner can use on the team (managing members). */
+export function isMemberOp(op: string): boolean {
+  return /^(approve|decline|remove|welcome):/.test(op);
+}
+
+export type TeamActionResult = { changed: boolean; welcome: string | null };
+
+/**
+ * Owner actions: "approve:<id>" (then a welcome email), "decline:<id>" (deletes),
+ * "remove:<id>" (deletes), "welcome:<id>" (sends the welcome email again).
+ * `welcome` is the id of the member to send a welcome email to, if any.
+ */
 export async function applyTeamAction(
   db: D1Database,
   profileId: string,
   op: string,
   now: number,
-): Promise<boolean> {
-  const m = /^(approve|decline|remove):(m-[A-Za-z0-9_-]{16})$/.exec(op);
-  if (!m) return false;
+): Promise<TeamActionResult> {
+  const none = { changed: false, welcome: null };
+  const m = /^(approve|decline|remove|welcome):(m-[A-Za-z0-9_-]{16})$/.exec(op);
+  if (!m?.[2]) return none;
   const [, action, id] = m;
+  if (action === "welcome") {
+    const row = await db
+      .prepare("SELECT id FROM members WHERE id = ? AND profile_id = ? AND status = 'active'")
+      .bind(id, profileId)
+      .first<{ id: string }>();
+    return { changed: false, welcome: row?.id ?? null };
+  }
   if (action === "approve") {
     const r = await db
       .prepare(
@@ -184,7 +205,8 @@ export async function applyTeamAction(
       )
       .bind(now, id, profileId)
       .run();
-    return r.meta.changes > 0;
+    const changed = r.meta.changes > 0;
+    return { changed, welcome: changed ? id : null };
   }
   // Decline and remove both delete: nothing is kept about people who aren't on the team.
   const r = await db
@@ -196,7 +218,43 @@ export async function applyTeamAction(
   if (r.meta.changes > 0 && action === "remove") {
     await db.prepare("DELETE FROM sessions WHERE member_id = ?").bind(id).run();
   }
-  return r.meta.changes > 0;
+  return { changed: r.meta.changes > 0, welcome: null };
+}
+
+/** Emails a member the welcome note. Never throws; never logs the address. */
+export async function sendWelcome(opts: {
+  db: D1Database;
+  profile: { id: string; displayName: string };
+  memberId: string;
+  pageAddress: string;
+  teamUrl: string;
+  send: ((email: { to: string; subject: string; text: string }) => Promise<void>) | null;
+  now: number;
+}): Promise<boolean> {
+  if (opts.send === null) return false;
+  if (!(await allowWelcome(opts.db, opts.memberId, opts.now))) return false;
+  const row = await opts.db
+    .prepare(
+      "SELECT email, display_name FROM members WHERE id = ? AND profile_id = ? AND status = 'active'",
+    )
+    .bind(opts.memberId, opts.profile.id)
+    .first<{ email: string; display_name: string }>();
+  if (row === null) return false;
+  try {
+    await opts.send(
+      welcomeEmail({
+        to: row.email,
+        memberName: row.display_name,
+        displayName: opts.profile.displayName,
+        pageAddress: opts.pageAddress,
+        teamUrl: opts.teamUrl,
+      }),
+    );
+    return true;
+  } catch {
+    console.error("welcome email failed to send");
+    return false;
+  }
 }
 
 function fmtDate(ms: number): string {
@@ -204,16 +262,22 @@ function fmtDate(ms: number): string {
 }
 
 /** The owner's view of the team, shown at the top of the editor. */
-export function renderTeamSection(slug: string, members: readonly Member[]): RawHtml {
+export function renderTeamSection(
+  slug: string,
+  members: readonly Member[],
+  notice: string | null = null,
+): RawHtml {
   const pending = members.filter((m) => m.status === "pending");
   const active = members.filter((m) => m.status === "active");
   const action = `/${slug}/team`;
   return html`<section aria-labelledby="team-h" id="team">
 <h2 id="team-h">Support team</h2>
+${notice === null ? null : html`<p class="notice" role="status">${notice}</p>`}
+<p><a href="${`/${slug}/team`}">Open the team page</a> to post updates and read the thread.</p>
 ${
   pending.length === 0
     ? html`<p class="meta">No new requests.</p>`
-    : html`<p><strong>${String(pending.length)} ${pending.length === 1 ? "person wants" : "people want"} to join.</strong> Only approve people you're comfortable with.</p>
+    : html`<p><strong>${String(pending.length)} ${pending.length === 1 ? "person wants" : "people want"} to join.</strong> Only approve people you're comfortable with. Approving emails them a welcome note with a link to the team page.</p>
 ${pending.map(
   (m) => html`<div class="member">
 <p><strong>${m.displayName}</strong> &lt;${m.email}&gt;<br><span class="meta">Asked ${fmtDate(m.createdAt)}</span></p>
@@ -230,7 +294,7 @@ ${
     ? html`<p class="meta">Nobody yet. Share your page, and people can ask to join from it.</p>`
     : html`<ul class="members">${active.map(
         (m) => html`<li><strong>${m.displayName}</strong> &lt;${m.email}&gt;
-<form method="post" action="${action}" class="inline"><button type="submit" name="op" value="${`remove:${m.id}`}" aria-label="${`Remove ${m.displayName} from the team`}">Remove</button></form></li>`,
+<form method="post" action="${action}" class="row"><button type="submit" name="op" value="${`welcome:${m.id}`}" aria-label="${`Send ${m.displayName} the welcome email again`}">Send welcome email</button><button type="submit" name="op" value="${`remove:${m.id}`}" aria-label="${`Remove ${m.displayName} from the team`}">Remove</button></form></li>`,
       )}</ul>`
 }
 </section>`;

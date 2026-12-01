@@ -15,7 +15,8 @@ person #2 is a new row of data, not a rebuild.
 each one, offers, donation and job links, sharing, and printable QR cards (`/<name>/card`). The
 owner signs in by email link and edits needs, links, intro and the can't-take line from a phone at
 `/<name>/edit`. People can ask to join a support team (`/<name>/join`); the owner approves or
-declines each request. The team's shared thread comes next.
+declines each request, and approved members share a team page (`/<name>/team`) with the owner's
+updates and a thread. Claims ("I've got this") come next.
 
 ## Safety rules
 
@@ -64,8 +65,8 @@ Local data: `npm run db:setup:local` (first time) or `npm run db:reset:local`, t
 
 ## Sign-in
 
-The owner signs in at `/<name>/signin` with the email stored as the profile's `owner_email`. They
-get a one-time link (15 minutes) that opens a page with a **Sign in** button: the button, not the
+The owner signs in at `/<name>/signin` with the email stored as the profile's `owner_email`, and
+approved support team members sign in there with their own email. They get a one-time link (15 minutes) that opens a page with a **Sign in** button: the button, not the
 link, spends the token, so email security scanners that open links can't use it up. Tokens and
 session ids are stored only as SHA-256 hashes; the session cookie is `__Host-`, `HttpOnly`,
 `Secure`, `SameSite=Lax`. Form posts are checked with Fetch Metadata (`Sec-Fetch-Site`), falling
@@ -93,6 +94,24 @@ person's details. The owner is emailed about each request at the profile's conta
 requester is never emailed (so the form can't be used to send mail to someone else). A hidden
 honeypot field and per-IP and per-email rate limits keep out simple abuse. Member emails are only
 ever shown to the owner. Design: support team design note (0002).
+
+Approving someone emails them a welcome note pointing at `/<name>/team` (the owner can resend it
+from the editor, up to 3 times a day). After sign-in, members land on the team page and the owner
+lands on the editor; members can never open the editor or send thank-you cards.
+
+The team page has:
+
+- **Updates** from the owner, pinned at the top. Posting an update emails it to every active
+  member who hasn't turned update emails off (at most 10 updates a day).
+- **The thread**, newest first: plain text up to 2,000 characters, escaped, with `https://` links
+  made clickable. Phone numbers, street addresses, times and routines are allowed here (swapping
+  contact details is the point), but each one gets a warning that says everyone on the team will
+  see it, and the post goes through only after **Post anyway** for those exact warnings.
+- **Who's on the team**, by name only. Members never see each other's emails.
+
+Members delete their own posts; the owner deletes any post. Members can turn update emails off,
+or leave the team, which deletes their name, email and sessions at once; their past posts stay,
+shown as "Former member". Posts are limited to 20 an hour per person.
 
 ## Gratitude
 
