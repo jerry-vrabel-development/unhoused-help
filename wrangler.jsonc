@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unhoused-help",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-30",
+  "observability": { "enabled": false },
+  // D1, R2 and the unhoused-help.app custom domain are added in the PR that
+  // first uses them, so this PR can't be deployed half-configured.
+}
