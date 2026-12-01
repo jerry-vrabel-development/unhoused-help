@@ -11,7 +11,15 @@ import {
   requestLink,
   sameOrigin,
 } from "./auth.js";
+import { DEFAULT_TIME_ZONE, applyMove, checkEditor, todayIn, warningKey } from "../core/editor.js";
 import { renderCardSheet } from "./card.js";
+import {
+  inputsFromStored,
+  loadEditor,
+  parseEditorForm,
+  renderEditor,
+  saveEditor,
+} from "./editor.js";
 import { page } from "./layout.js";
 import { renderProfilePage } from "./render.js";
 import { loadProfile } from "./store.js";
@@ -91,7 +99,7 @@ type Page = "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set(["card", "qr.svg", "signin", "signout", "edit"]);
-const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout"]);
+const POST_PAGES: ReadonlySet<Page> = new Set(["signin", "signout", "edit"]);
 
 /** '/jerry', '/jerry/', '/jerry/card', … Anything else isn't a profile route. */
 function profileRoute(pathname: string): ProfileRoute | null {
@@ -224,17 +232,55 @@ async function handleSignIn(
   }
 }
 
-function editPage(slug: string): Response {
-  return respond(
-    page(
-      "Edit",
-      html`<h1>Signed in</h1>
-<p>You're signed in as the owner of <a href="${`/${slug}`}">/${slug}</a>.</p>
-<p>The phone editor for your needs arrives in the next update.</p>
-<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
-    ),
-    200,
-    HTML,
+async function handleEdit(
+  request: Request,
+  env: Env,
+  url: URL,
+  slug: string,
+  now: number,
+): Promise<Response> {
+  const data = await loadEditor(env.DB, slug);
+  if (data === null) return notFound();
+
+  if (request.method !== "POST") {
+    return respond(
+      renderEditor({
+        slug: data.slug,
+        displayName: data.displayName,
+        profile: data.profile,
+        needs: inputsFromStored(data.stored),
+        issues: [],
+        saved: url.searchParams.get("saved") === "1",
+      }),
+      200,
+      HTML,
+    );
+  }
+
+  const form = await request.formData();
+  const parsed = parseEditorForm(form, data.stored);
+  const needs = applyMove(parsed.needs, parsed.op);
+  const issues = checkEditor(parsed.profile, needs);
+  const hasErrors = issues.some((i) => i.level === "error");
+  const warningsOk = warningKey(issues) === "" || warningKey(issues) === parsed.confirmKey;
+  if (hasErrors || !warningsOk) {
+    return respond(
+      renderEditor({
+        slug: data.slug,
+        displayName: data.displayName,
+        profile: parsed.profile,
+        needs,
+        issues,
+        saved: false,
+      }),
+      400,
+      HTML,
+    );
+  }
+  await saveEditor(env.DB, data, parsed.profile, needs, todayIn(DEFAULT_TIME_ZONE, new Date(now)));
+  // Moves keep you near what you were doing; a save shows the confirmation at the top.
+  return redirect(
+    `/${data.slug}/edit${parsed.op.startsWith("up:") || parsed.op.startsWith("down:") ? "" : "?saved=1"}`,
   );
 }
 
@@ -281,10 +327,13 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
       return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
     }
+    if (request.method === "POST" && !sameOrigin(request)) {
+      return respond("Forbidden", 403, "text/plain; charset=utf-8");
+    }
     const session = await getSession(env.DB, request, owner.id, now);
     // Only the owner edits. No session, or a member's session, goes to sign-in.
     if (session === null || session.memberId !== null) return redirect(`/${owner.slug}/signin`);
-    return editPage(owner.slug);
+    return handleEdit(request, env, url, owner.slug, now);
   }
 
   const view = await loadProfile(env.DB, route.slug);
