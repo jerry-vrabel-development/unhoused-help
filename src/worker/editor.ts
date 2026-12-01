@@ -44,7 +44,7 @@ export async function loadEditor(db: D1Database, slug: string): Promise<EditorDa
   if (p === null) return null;
   const rows = await db
     .prepare(
-      "SELECT id, kind, label, note, active, action_label, action_url, updated_on FROM needs WHERE profile_id = ? ORDER BY position, rowid",
+      "SELECT id, kind, label, note, active, action_label, action_url, updated_on, done_on FROM needs WHERE profile_id = ? ORDER BY position, rowid",
     )
     .bind(p.id)
     .all<{
@@ -56,6 +56,7 @@ export async function loadEditor(db: D1Database, slug: string): Promise<EditorDa
       action_label: string | null;
       action_url: string | null;
       updated_on: string;
+      done_on: string | null;
     }>();
   return {
     profileId: p.id,
@@ -71,6 +72,7 @@ export async function loadEditor(db: D1Database, slug: string): Promise<EditorDa
       actionLabel: r.action_label,
       actionUrl: r.action_url,
       updatedOn: r.updated_on,
+      doneOn: r.done_on,
     })),
     storedLinks: (
       await db
@@ -106,6 +108,7 @@ export function inputsFromStored(stored: readonly StoredNeed[]): NeedInput[] {
       actionLabel: s.actionLabel ?? "",
       actionUrl: s.actionUrl ?? "",
       remove: false,
+      done: s.doneOn !== null,
     })),
     emptyNeed(),
   ];
@@ -121,6 +124,7 @@ function emptyNeed(): NeedInput {
     actionLabel: "",
     actionUrl: "",
     remove: false,
+    done: false,
   };
 }
 
@@ -161,6 +165,7 @@ export function parseEditorForm(
       actionLabel: field(form, `${p}action-label`),
       actionUrl: field(form, `${p}action-url`),
       remove: form.get(`${p}remove`) === "1",
+      done: form.get(`${p}done`) === "1",
     });
   }
   for (const s of stored) {
@@ -175,6 +180,7 @@ export function parseEditorForm(
     actionLabel: field(form, "need:new:action-label"),
     actionUrl: field(form, "need:new:action-url"),
     remove: false,
+    done: false,
   });
   return {
     profile: { intro: field(form, "intro"), cantUse: field(form, "cant-use") },
@@ -273,7 +279,7 @@ export async function saveEditor(
     statements.push(
       db
         .prepare(
-          "UPDATE needs SET kind = ?, label = ?, note = ?, position = ?, active = ?, updated_on = ?, action_label = ?, action_url = ? WHERE id = ? AND profile_id = ?",
+          "UPDATE needs SET kind = ?, label = ?, note = ?, position = ?, active = ?, updated_on = ?, action_label = ?, action_url = ?, done_on = ? WHERE id = ? AND profile_id = ?",
         )
         .bind(
           c.kind,
@@ -284,6 +290,8 @@ export async function saveEditor(
           contentMoved ? today : s.updatedOn,
           c.actionLabel,
           c.actionUrl,
+          // Keep the original "done" date while it stays done; clear it if reopened.
+          n.done ? (s.doneOn ?? today) : null,
           s.id,
           data.profileId,
         ),
@@ -416,6 +424,7 @@ ${control(issues, fid("label"), "Label", (a) => html`<input ${a} name="${name("l
 ${control(issues, fid("kind"), "Kind", (a) => html`<select ${a} name="${name("kind")}">${kindOptions}</select>`)}
 ${control(issues, fid("note"), "Note (optional)", (a) => html`<textarea ${a} name="${name("note")}" rows="3">${n.note}</textarea>`)}
 <div class="check"><input type="checkbox" id="${fid("active")}" name="${name("active")}" value="1"${n.active ? html` checked` : null}><label for="${fid("active")}">Show on my page</label></div>
+${isNew ? null : html`<div class="check"><input type="checkbox" id="${fid("done")}" name="${name("done")}" value="1"${n.done ? html` checked` : null}><label for="${fid("done")}">Met: show "Done, thank you!"</label></div>`}
 <details${actionOpen ? html` open` : null}><summary>Button (optional)</summary>
 ${control(issues, fid("action-label"), "Button text", (a) => html`<input ${a} name="${name("action-label")}" value="${n.actionLabel}" maxlength="80">`)}
 ${control(issues, fid("action-url"), "Button link (https://…)", (a) => html`<input ${a} name="${name("action-url")}" value="${n.actionUrl}" type="url" inputmode="url">`)}
@@ -536,7 +545,7 @@ ${opts.team ?? null}
 <h2 id="needs">What helps right now</h2>
 <p class="meta">Most needed first. Only needs you change get today's date.</p>
 ${existing.map((n, i) => needFieldset(n, i, existing.length, issues))}
-${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false }, existing.length, existing.length + 1, issues)}
+${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false, done: false }, existing.length, existing.length + 1, issues)}
 <button type="submit" name="op" value="save" class="primary">Save</button>
 <h2 id="links">Links</h2>
 <p class="meta">Venmo, Stripe, GoFundMe and Cash App show under Give; resume and portfolio under Help me find work. Payment links must be the real site.</p>

@@ -26,6 +26,8 @@ export interface Need {
   updatedOn: string;
   /** Optional direct action, e.g. "View my resume". */
   action: { label: string; url: string } | null;
+  /** Date the need was met, or null while it's still needed. */
+  doneOn: string | null;
 }
 
 export interface Link {
@@ -91,7 +93,15 @@ export function parseNeedRow(row: Row): Need | null {
   // A bad action link is dropped; the need itself still shows.
   const checked = validateNeedAction(row.action_label, row.action_url);
   const action = checked.ok ? checked.action : null;
-  return { kind, label, note: str(row, "note"), updatedOn, action };
+  const done = str(row, "done_on");
+  return {
+    kind,
+    label,
+    note: str(row, "note"),
+    updatedOn,
+    action,
+    doneOn: done === null ? null : toDateOnly(done),
+  };
 }
 
 /** Links are re-validated on the way out, so a bad row can't send donors somewhere unsafe. */

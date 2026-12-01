@@ -32,8 +32,8 @@ summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: cent
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .row button { margin-top: .25rem; }
 button.primary { width: 100%; margin: .5rem 0 1.5rem; }
-#team { border: 2px solid var(--fg); border-radius: .5rem; padding: .75rem 1rem; margin: 0 0 1.5rem; }
-#team h2 { margin-top: 0; }
+#team, .box { border: 2px solid var(--fg); border-radius: .5rem; padding: .75rem 1rem; margin: 0 0 1.5rem; }
+#team h2, .box h2 { margin-top: 0; }
 .member { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: .75rem; }
 .quote { border-left: 3px solid var(--line); padding-left: .75rem; white-space: pre-wrap; }
 ul.members { padding-left: 1.25rem; }

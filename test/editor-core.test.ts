@@ -25,6 +25,7 @@ const need = (over: Partial<NeedInput> = {}): NeedInput => ({
   actionLabel: "",
   actionUrl: "",
   remove: false,
+  done: false,
   ...over,
 });
 const profile = { intro: "Hi, I'm Sam.", cantUse: "" };
@@ -137,6 +138,7 @@ describe("keptNeeds and contentChanged", () => {
       actionLabel: null,
       actionUrl: null,
       updatedOn: "2026-11-01",
+      doneOn: null,
     };
     expect(contentChanged(stored, need({ label: " Food ", note: "  " }))).toBe(false);
     expect(contentChanged(stored, need({ note: "Dog food too" }))).toBe(true);

@@ -36,6 +36,7 @@ describe("parseNeedRow", () => {
       note: null,
       updatedOn: "2026-12-01",
       action: null,
+      doneOn: null,
     });
   });
   it.each([{ kind: "address" }, { label: "" }, { updated_on: null }, { updated_on: "2026-02-30" }])(
@@ -56,6 +57,7 @@ describe("lastUpdated", () => {
       note: null,
       updatedOn: d,
       action: null,
+      doneOn: null,
     });
     expect(lastUpdated({ profile, needs: [], links: [] })).toBe("2026-12-01");
     expect(
