@@ -9,6 +9,9 @@
   },
   "scripts": {
     "dev": "wrangler dev",
+    "dev:phone": "wrangler dev --ip 0.0.0.0",
+    "db:setup:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file seeds/demo.sql",
+    "db:reset:local": "rm -rf .wrangler/state && npm run db:setup:local",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -23,6 +26,7 @@
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
+    "miniflare": "^4.20260730.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
