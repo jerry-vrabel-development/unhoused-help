@@ -64,7 +64,11 @@ export function renderProfilePage(view: ProfileView, pageUrl: string): string {
     (n) =>
       html`<li><span class="need-label">${n.label}</span>${
         n.note === null ? null : html`<br>${n.note}`
-      }<br><span class="meta">Updated <time datetime="${n.updatedOn}">${formatDate(n.updatedOn)}</time></span>
+      }<br><span class="meta">Updated <time datetime="${n.updatedOn}">${formatDate(n.updatedOn)}</time></span>${
+        n.claimed === true
+          ? html`<br><span class="meta">Someone on the support team is on it.</span>`
+          : null
+      }
 <div class="need-actions">
 <a class="button" href="${helpWithNeedMailto(emailFor(n.kind), n.label)}">I can help with this<span class="visually-hidden">: ${n.label}</span><span aria-hidden="true"> →</span></a>
 ${n.action === null ? null : html`<a class="button" href="${n.action.url}" rel="noopener noreferrer">${n.action.label}<span aria-hidden="true"> →</span></a>`}

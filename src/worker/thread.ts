@@ -11,6 +11,7 @@ import {
   updateEmail,
 } from "../core/thread.js";
 import { allow } from "./auth.js";
+import { forgetMemberStatements } from "./claims.js";
 import { page } from "./layout.js";
 
 /** The support team page: owner updates, the thread, and who's on the team. */
@@ -139,6 +140,8 @@ export function renderTeamPage(opts: {
   timeZone: string;
   draft?: Draft | undefined;
   notice?: string | null;
+  needs?: RawHtml;
+  myCards?: RawHtml | null;
 }): string {
   const { profile, viewer, draft } = opts;
   const slug = profile.slug;
@@ -223,8 +226,10 @@ ${viewer.kind === "owner" ? html`<p><a href="${`/${slug}/edit#team`}">Approve or
 <p class="meta">Signed in as ${viewer.kind === "owner" ? html`${ownerName} (page owner)` : viewer.name}. ${audience}</p>
 ${opts.notice === null || opts.notice === undefined ? null : html`<p class="notice" role="status">${opts.notice}</p>`}
 ${updates}
+${opts.needs ?? null}
 ${form}
 ${thread}
+${opts.myCards ?? null}
 ${who}
 ${settings}
 <p><a href="${`/${slug}`}">Back to the page</a>${viewer.kind === "owner" ? html` · <a href="${`/${slug}/edit`}">Edit the page</a>` : null}</p>
@@ -359,7 +364,7 @@ export async function setEmailUpdates(
     .run();
 }
 
-/** Leaving deletes the member's details and every session they have. */
+/** Leaving deletes the member's details and sessions, releases their claims, and unlinks their cards. */
 export async function leaveTeam(
   db: D1Database,
   profileId: string,
@@ -368,6 +373,7 @@ export async function leaveTeam(
   await db.batch([
     db.prepare("DELETE FROM members WHERE id = ? AND profile_id = ?").bind(memberId, profileId),
     db.prepare("DELETE FROM sessions WHERE member_id = ?").bind(memberId),
+    ...forgetMemberStatements(db, memberId),
   ]);
 }
 

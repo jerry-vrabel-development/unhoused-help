@@ -28,6 +28,8 @@ export interface Need {
   action: { label: string; url: string } | null;
   /** Date the need was met, or null while it's still needed. */
   doneOn: string | null;
+  /** True when someone on the support team has said "I've got this". Never says who. */
+  claimed?: boolean;
 }
 
 export interface Link {
@@ -101,6 +103,7 @@ export function parseNeedRow(row: Row): Need | null {
     updatedOn,
     action,
     doneOn: done === null ? null : toDateOnly(done),
+    ...(row.claimed === 1 && done === null ? { claimed: true } : {}),
   };
 }
 

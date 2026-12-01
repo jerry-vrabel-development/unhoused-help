@@ -16,7 +16,7 @@ each one, offers, donation and job links, sharing, and printable QR cards (`/<na
 owner signs in by email link and edits needs, links, intro and the can't-take line from a phone at
 `/<name>/edit`. People can ask to join a support team (`/<name>/join`); the owner approves or
 declines each request, and approved members share a team page (`/<name>/team`) with the owner's
-updates and a thread. Claims ("I've got this") come next.
+updates, a thread, and claims ("I've got this") so nobody doubles up.
 
 ## Safety rules
 
@@ -112,6 +112,15 @@ The team page has:
 Members delete their own posts; the owner deletes any post. Members can turn update emails off,
 or leave the team, which deletes their name, email and sessions at once; their past posts stay,
 shown as "Former member". Posts are limited to 20 an hour per person.
+
+**Claims.** The team page lists the open needs. A member taps **I've got this** and everyone on
+the team sees who has it; one person per need, at most 5 open claims each. Members release their
+own claims; the owner can release any. The public page only says "Someone on the support team is
+on it", never who. In the editor, a claimed need says who has it, and when the owner ticks
+**Met** and saves, the claimer automatically gets a thank-you card (by email, and listed under
+"Your thank-you cards" on their team page). A card sent by hand with "mark done" settles the
+claim instead, so nobody gets two. Leaving or being removed releases a member's claims and
+unlinks their cards (the card links keep working).
 
 ## Gratitude
 

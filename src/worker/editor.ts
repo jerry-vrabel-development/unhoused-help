@@ -401,6 +401,7 @@ function needFieldset(
   index: number,
   count: number,
   issues: readonly FieldIssue[],
+  claimedBy: string | undefined,
 ): RawHtml {
   const isNew = n.id === null;
   const name = (f: string) => `need:${n.id ?? "new"}:${f}`;
@@ -424,7 +425,8 @@ ${control(issues, fid("label"), "Label", (a) => html`<input ${a} name="${name("l
 ${control(issues, fid("kind"), "Kind", (a) => html`<select ${a} name="${name("kind")}">${kindOptions}</select>`)}
 ${control(issues, fid("note"), "Note (optional)", (a) => html`<textarea ${a} name="${name("note")}" rows="3">${n.note}</textarea>`)}
 <div class="check"><input type="checkbox" id="${fid("active")}" name="${name("active")}" value="1"${n.active ? html` checked` : null}><label for="${fid("active")}">Show on my page</label></div>
-${isNew ? null : html`<div class="check"><input type="checkbox" id="${fid("done")}" name="${name("done")}" value="1"${n.done ? html` checked` : null}><label for="${fid("done")}">Met: show "Done, thank you!"</label></div>`}
+${isNew ? null : html`<div class="check"><input type="checkbox" id="${fid("done")}" name="${name("done")}" value="1"${n.done ? html` checked` : null}${claimedBy === undefined ? null : html` aria-describedby="${fid("claim")}"`}><label for="${fid("done")}">Met: show "Done, thank you!"</label></div>`}
+${claimedBy === undefined || isNew ? null : html`<p class="meta" id="${fid("claim")}"><strong>${claimedBy}</strong> is on it (support team). Marking this met sends ${claimedBy} a thank-you card.</p>`}
 <details${actionOpen ? html` open` : null}><summary>Button (optional)</summary>
 ${control(issues, fid("action-label"), "Button text", (a) => html`<input ${a} name="${name("action-label")}" value="${n.actionLabel}" maxlength="80">`)}
 ${control(issues, fid("action-url"), "Button link (https://…)", (a) => html`<input ${a} name="${name("action-url")}" value="${n.actionUrl}" type="url" inputmode="url">`)}
@@ -503,6 +505,8 @@ export function renderEditor(opts: {
   needs: readonly NeedInput[];
   links?: readonly LinkInput[];
   team?: RawHtml;
+  /** need id → name of the support team member who claimed it. */
+  claims?: ReadonlyMap<string, string>;
   issues: readonly FieldIssue[];
   saved: boolean;
 }): string {
@@ -544,8 +548,8 @@ ${opts.team ?? null}
 <button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
 <h2 id="needs">What helps right now</h2>
 <p class="meta">Most needed first. Only needs you change get today's date.</p>
-${existing.map((n, i) => needFieldset(n, i, existing.length, issues))}
-${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false, done: false }, existing.length, existing.length + 1, issues)}
+${existing.map((n, i) => needFieldset(n, i, existing.length, issues, n.id === null ? undefined : opts.claims?.get(n.id)))}
+${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false, done: false }, existing.length, existing.length + 1, issues, undefined)}
 <button type="submit" name="op" value="save" class="primary">Save</button>
 <h2 id="links">Links</h2>
 <p class="meta">Venmo, Stripe, GoFundMe and Cash App show under Give; resume and portfolio under Help me find work. Payment links must be the real site.</p>

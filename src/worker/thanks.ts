@@ -104,6 +104,44 @@ ${
 </section>`;
 }
 
+/**
+ * Draws a card for a need and returns the INSERT for it (not yet run), so it
+ * can go in a batch. Notes make the card legendary.
+ */
+export function newCard(
+  db: D1Database,
+  v: {
+    profileId: string;
+    need: { kind: string; label: string };
+    helperName: string;
+    note: string | null;
+    memberId: string | null;
+    roll: number;
+    now: number;
+  },
+): { id: string; statement: D1PreparedStatement } {
+  const kind: NeedKind = isNeedKind(v.need.kind) ? v.need.kind : "other";
+  const card = drawCard(kind, v.note !== null, v.roll);
+  const id = randomToken();
+  const statement = db
+    .prepare(
+      "INSERT INTO thanks (id, profile_id, need_kind, need_label, helper_name, note, card_key, rarity, created_at, member_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(
+      id,
+      v.profileId,
+      kind,
+      v.need.label,
+      v.helperName,
+      v.note,
+      card.key,
+      card.rarity,
+      v.now,
+      v.memberId,
+    );
+  return { id, statement };
+}
+
 export type SendResult =
   { kind: "sent" } | { kind: "invalid"; errors: ThanksErrors } | { kind: "limited" };
 
@@ -164,26 +202,16 @@ export async function sendThanks(opts: {
     return { kind: "limited" };
   }
 
-  const kind: NeedKind = isNeedKind(need.kind) ? need.kind : "other";
-  const card = drawCard(kind, note !== "", opts.roll);
-  const id = randomToken();
-  const statements = [
-    db
-      .prepare(
-        "INSERT INTO thanks (id, profile_id, need_kind, need_label, helper_name, note, card_key, rarity, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .bind(
-        id,
-        opts.profile.id,
-        kind,
-        need.label,
-        name,
-        note === "" ? null : note,
-        card.key,
-        card.rarity,
-        now,
-      ),
-  ];
+  const { id, statement } = newCard(db, {
+    profileId: opts.profile.id,
+    need,
+    helperName: name,
+    note: note === "" ? null : note,
+    memberId: null,
+    roll: opts.roll,
+    now,
+  });
+  const statements = [statement];
   if (form.get("done") === "1") {
     statements.push(
       db
@@ -191,6 +219,10 @@ export async function sendThanks(opts: {
           "UPDATE needs SET done_on = COALESCE(done_on, ?), updated_on = ? WHERE id = ? AND profile_id = ?",
         )
         .bind(opts.today, opts.today, need.id, opts.profile.id),
+      // Thanked by hand: a claim on this need is settled, so no automatic second card.
+      db
+        .prepare("DELETE FROM claims WHERE need_id = ? AND profile_id = ?")
+        .bind(need.id, opts.profile.id),
     );
   }
   await db.batch(statements);
