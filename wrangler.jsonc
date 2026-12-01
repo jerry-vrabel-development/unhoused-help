@@ -4,6 +4,15 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-30",
   "observability": { "enabled": false },
-  // D1, R2 and the unhoused-help.app custom domain are added in the PR that
-  // first uses them, so this PR can't be deployed half-configured.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "unhoused-help",
+      // Placeholder: local development works without a real database. The deploy
+      // PR replaces this with the id from `npx wrangler d1 create unhoused-help`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // R2 (photos) and the unhoused-help.app custom domain arrive with the PRs that use them.
 }

@@ -3,3 +3,4 @@ coverage/
 .wrangler/
 .dev.vars
 *.zip
+*.local.sql

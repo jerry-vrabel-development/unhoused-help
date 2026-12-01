@@ -9,6 +9,9 @@
   },
   "scripts": {
     "dev": "wrangler dev",
+    "dev:phone": "wrangler dev --ip 0.0.0.0",
+    "db:setup:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file seeds/demo.sql",
+    "db:reset:local": "rm -rf .wrangler/state && npm run db:setup:local",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
