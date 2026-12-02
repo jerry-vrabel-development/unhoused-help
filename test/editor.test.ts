@@ -140,7 +140,7 @@ describe("editor page", () => {
     expect(body).toContain("<legend>7. A place to work (hidden)</legend>");
     expect(body).toContain("<legend>Add a need</legend>");
     expect(body).not.toMatch(/value="up:demo-n1"/); // first can't move up
-    expect(body).toMatch(/value="down:demo-n1" aria-label="Move Housing that takes dogs down"/);
+    expect(body).toMatch(/value="down:demo-n1" aria-label="Move down: Housing that takes dogs"/);
     expect(body).not.toMatch(/value="down:demo-n7"/); // last can't move down
     expect(body).not.toMatch(/<script/i);
   });
@@ -399,7 +399,7 @@ describe("editing links", () => {
     expect(body).toContain("<legend>Link 1: Give by card</legend>");
     expect(body).toContain("<legend>Add a link</legend>");
     expect(body).toContain('value="https://venmo.com/u/example"');
-    expect(body).toMatch(/value="link-down:demo-l1" aria-label="Move Give by card down"/);
+    expect(body).toMatch(/value="link-down:demo-l1" aria-label="Move down: Give by card"/);
   });
 
   it("adds a resume link and it appears under Help me find work", async () => {

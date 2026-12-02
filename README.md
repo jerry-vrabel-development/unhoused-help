@@ -56,9 +56,21 @@ Requires Node 22+.
 
 ```sh
 npm ci
-npm run check   # typecheck, lint, format check, tests with coverage floors
-npm run dev     # local Worker
+npm run check      # typecheck, lint, format check, tests with coverage floors
+npm run test:a11y  # accessibility scan (needs Chromium: npx playwright install chromium)
+npm run dev        # local Worker
 ```
+
+### Accessibility checks
+
+CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
+through the real Worker with a real local D1: public pages, sign-in, every signed-in tab for the
+owner and for a member, cards sealed and opened, and the error and "check before sending"
+states. Each one gets an [axe-core](https://github.com/dequelabs/axe-core) scan in Chromium on a
+360px phone and a laptop, in light and dark mode, against WCAG 2.0/2.1/2.2 A and AA. Any
+violation fails the build. Automated checks can't catch everything WCAG asks (whether a label
+makes sense, whether the order is logical), so this complements testing by people with a screen
+reader and keyboard; it doesn't replace it.
 
 Local data: `npm run db:setup:local` (first time) or `npm run db:reset:local`, then open
 `http://localhost:8787/demo`.

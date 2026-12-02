@@ -436,11 +436,11 @@ ${
     ? null
     : html`<div class="row">${
         index > 0
-          ? html`<button type="submit" name="op" value="${`up:${n.id ?? ""}`}" aria-label="${`Move ${shortLabel} up`}">↑ Move up</button>`
+          ? html`<button type="submit" name="op" value="${`up:${n.id ?? ""}`}" aria-label="${`Move up: ${shortLabel}`}"><span aria-hidden="true">↑ </span>Move up</button>`
           : null
       }${
         index < count - 1
-          ? html`<button type="submit" name="op" value="${`down:${n.id ?? ""}`}" aria-label="${`Move ${shortLabel} down`}">↓ Move down</button>`
+          ? html`<button type="submit" name="op" value="${`down:${n.id ?? ""}`}" aria-label="${`Move down: ${shortLabel}`}"><span aria-hidden="true">↓ </span>Move down</button>`
           : null
       }</div>
 <div class="check"><input type="checkbox" id="${fid("remove")}" name="${name("remove")}" value="1"${n.remove ? html` checked` : null}><label for="${fid("remove")}">Remove this need when I save</label></div>`
@@ -486,11 +486,11 @@ ${
     ? null
     : html`<div class="row">${
         index > 0
-          ? html`<button type="submit" name="op" value="${`link-up:${l.id ?? ""}`}" aria-label="${`Move ${shortLabel} up`}">↑ Move up</button>`
+          ? html`<button type="submit" name="op" value="${`link-up:${l.id ?? ""}`}" aria-label="${`Move up: ${shortLabel}`}"><span aria-hidden="true">↑ </span>Move up</button>`
           : null
       }${
         index < count - 1
-          ? html`<button type="submit" name="op" value="${`link-down:${l.id ?? ""}`}" aria-label="${`Move ${shortLabel} down`}">↓ Move down</button>`
+          ? html`<button type="submit" name="op" value="${`link-down:${l.id ?? ""}`}" aria-label="${`Move down: ${shortLabel}`}"><span aria-hidden="true">↓ </span>Move down</button>`
           : null
       }</div>
 <div class="check"><input type="checkbox" id="${fid("remove")}" name="${name("remove")}" value="1"${l.remove ? html` checked` : null}><label for="${fid("remove")}">Remove this link when I save</label></div>`
