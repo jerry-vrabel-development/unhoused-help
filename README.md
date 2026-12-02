@@ -116,10 +116,16 @@ shown as "Former member". Posts are limited to 20 an hour per person.
 **Claims.** The team page lists the open needs. A member taps **I've got this** and everyone on
 the team sees who has it; one person per need, at most 5 open claims each. Members release their
 own claims; the owner can release any. The public page only says "Someone on the support team is
-on it", never who. In the editor, a claimed need says who has it, and when the owner ticks
-**Met** and saves, the claimer automatically gets a thank-you card (by email, and listed under
-"Your thank-you cards" on their team page). A card sent by hand with "mark done" settles the
-claim instead, so nobody gets two. Leaving or being removed releases a member's claims and
+on it", never who.
+
+**Thank-you cards for the team live in the app, not in email.** When a claimed need is done, the
+owner taps **Mark met and thank Maria** on the team page (or ticks **Met** in the editor), and
+the claimer's card is drawn right then. It waits, sealed, at the very top of their team page;
+**Open your card** reveals it (rarity said in words, motion only if the reader allows it) and adds
+it to their collection, with counts by rarity and a shareable page per card. The owner can also
+send any member a card from the team page, for a need or for "Being on the support team"; a note
+makes it legendary. Only cards for people outside the team (the editor's "Say thank you") go by
+email, because they have no account. Leaving or being removed releases a member's claims and
 unlinks their cards (the card links keep working).
 
 ## Gratitude

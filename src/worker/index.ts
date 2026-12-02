@@ -43,15 +43,22 @@ import {
   renderTeamPage,
   setEmailUpdates,
 } from "./thread.js";
-import { THREAD_LIMITS } from "../core/thread.js";
+import { THREAD_LIMITS, ownerFirstName } from "../core/thread.js";
 import {
   claimNeed,
+  loadActiveMembers,
+  loadCardNeeds,
   loadClaimNames,
   loadMyCards,
   loadTeamNeeds,
+  markMetAndThank,
+  openCard,
   releaseNeed,
   renderMyCards,
   renderNeedsSection,
+  renderSealedCards,
+  renderSendCard,
+  sendMemberCard,
   thankClaimers,
 } from "./claims.js";
 import {
@@ -449,23 +456,20 @@ async function handleEdit(
     todayIn(DEFAULT_TIME_ZONE, new Date(now)),
     links,
   );
-  // A claimed need that is now met earns its claimer a thank-you card.
-  const cards = await thankClaimers({
-    db: env.DB,
-    profile: { id: data.profileId, displayName: data.displayName },
-    cardUrlBase: publicOrigin(url),
-    send: mailer(env),
-    now,
-    roll: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
-  });
+  // A claimed need that is now met earns its claimer a thank-you card, waiting in the app.
+  const thanked = await thankClaimers({ db: env.DB, profileId: data.profileId, now, roll });
   // Moves keep you near what you were doing; a save shows the confirmation at the top.
   const isMove = /^(link-)?(up|down):/.test(parsed.op);
-  if (cards > 0) return redirect(`/${data.slug}/edit?saved=1&thanked=1`);
+  if (thanked.length > 0) return redirect(`/${data.slug}/edit?saved=1&team=carded#team`);
   return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
 }
 
+/** A random number in [0, 1) for drawing cards. */
+const roll = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
+
 const TEAM_NOTICES: Readonly<Record<string, string>> = {
   welcomed: "Welcome email sent.",
+  carded: "Thank-you card made. It's waiting for them, sealed, on the team page.",
   "not-sent":
     "The welcome email couldn't be sent (or was sent 3 times today). They can still sign in on the team page with their email.",
 };
@@ -506,6 +510,8 @@ const POST_NOTICES: Readonly<Record<string, string>> = {
   limit: "You're already on 5 needs. Release one first.",
   gone: "That need isn't open anymore.",
   released: "Released. It's open again.",
+  "card-sent": "Card sent. It's waiting for them, sealed, on the team page.",
+  "card-limit": "That's a lot of cards today. Try again tomorrow.",
 };
 
 /** The team page (GET) and everything posted to it by the owner or a member. */
@@ -526,8 +532,14 @@ async function handleTeam(
     displayName: row?.display_name ?? owner.slug,
   };
   const teamPath = `/${owner.slug}/team`;
-  const show = async (draft: Draft | undefined, notice: string | null, status: number) =>
-    respond(
+  const show = async (
+    draft: Draft | undefined,
+    notice: string | null,
+    status: number,
+    extra: { revealedId?: string | null; cardError?: string | null } = {},
+  ) => {
+    const myCards = viewer.kind === "member" ? await loadMyCards(env.DB, owner.id, viewer.id) : [];
+    return respond(
       renderTeamPage({
         profile,
         viewer,
@@ -543,14 +555,31 @@ async function handleTeam(
           await loadTeamNeeds(env.DB, owner.id),
           viewer,
         ),
-        myCards:
+        myCards: viewer.kind === "member" ? renderMyCards(myCards) : null,
+        gifts:
           viewer.kind === "member"
-            ? renderMyCards(await loadMyCards(env.DB, owner.id, viewer.id))
+            ? renderSealedCards({
+                slug: owner.slug,
+                ownerName: ownerFirstName(profile.displayName),
+                cards: myCards,
+                revealedId: extra.revealedId ?? null,
+                timeZone: DEFAULT_TIME_ZONE,
+              })
+            : null,
+        sendCard:
+          viewer.kind === "owner"
+            ? renderSendCard({
+                slug: owner.slug,
+                members: await loadActiveMembers(env.DB, owner.id),
+                needs: await loadCardNeeds(env.DB, owner.id),
+                error: extra.cardError ?? null,
+              })
             : null,
       }),
       status,
       HTML,
     );
+  };
 
   if (request.method !== "POST") {
     const key = url.searchParams.get("done") ?? "";
@@ -559,7 +588,8 @@ async function handleTeam(
     if (key === "posted" && emailed !== null && /^\d{1,3}$/.test(emailed)) {
       notice = `Update posted and emailed to ${emailed} ${emailed === "1" ? "member" : "members"}.`;
     }
-    return show(undefined, notice, 200);
+    const card = url.searchParams.get("card");
+    return show(undefined, notice, 200, { revealedId: card });
   }
 
   const form = await request.formData();
@@ -581,6 +611,33 @@ async function handleTeam(
     return redirect(
       `${teamPath}?done=posted${wasUpdate ? `&emailed=${String(result.emailed)}` : ""}`,
     );
+  }
+  if (viewer.kind === "owner" && op.startsWith("met:")) {
+    const thanked = await markMetAndThank({
+      db: env.DB,
+      profileId: owner.id,
+      needId: op.slice("met:".length),
+      today: todayIn(DEFAULT_TIME_ZONE, new Date(now)),
+      now,
+      roll,
+    });
+    return redirect(`${teamPath}?done=${thanked.length > 0 ? "card-sent" : "gone"}#needs-h`);
+  }
+  if (viewer.kind === "owner" && op === "send-card") {
+    const result = await sendMemberCard({
+      db: env.DB,
+      profileId: owner.id,
+      form,
+      now,
+      roll: roll(),
+    });
+    if (result.kind === "invalid") return show(undefined, null, 400, { cardError: result.message });
+    return redirect(`${teamPath}?done=${result.kind === "sent" ? "card-sent" : "card-limit"}`);
+  }
+  if (viewer.kind === "member" && op.startsWith("open-card:")) {
+    const id = op.slice("open-card:".length);
+    const ok = await openCard(env.DB, owner.id, viewer.id, id, now);
+    return redirect(ok ? `${teamPath}?card=${id}#gift-h` : teamPath);
   }
   if (viewer.kind === "member" && op.startsWith("claim:")) {
     const result = await claimNeed(env.DB, owner.id, viewer.id, op.slice("claim:".length), now);
