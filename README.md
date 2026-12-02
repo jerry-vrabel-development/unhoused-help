@@ -87,9 +87,21 @@ weight, underline and a bar, never color alone. The Team tab shows a count of th
   to the public page and QR cards.
 - **Needs** (`/<name>/edit`): the needs, plus "Say thank you" by email for helpers outside the team.
 - **Team** (`/<name>/team`): approve and remove members, updates, claims, cards, the thread.
+- **Help** (`/<name>/resources`): the shared local help directory.
 - **Profile** (`/<name>/about`): intro, the can't-take line, and links.
 
-Members get two tabs: Team, and the owner's public page.
+Members get three tabs: Team, Help, and the owner's public page.
+
+## Local help
+
+`/<name>/resources` is a public directory of help for people who are unhoused (shelter and
+warmth, food, pets, mail and ID, work, veterans), shared by every profile and linked from each
+public page. It's curated, not user-submitted: entries come from public sources, a person reviews
+them before they go live (migration `0011_resources.sql`), and each one shows the date it was
+checked and a link to its source. Phone numbers here are organizations' published lines (311, the
+VA's homeless veterans line), shown as tap-to-call links. No hours are listed, because they change;
+the page says to call or check first. Rows with a non-https link, an unknown category or a phone
+number that isn't one are never shown. Signed in, the page shows your tabs and isn't cached.
 
 ## Editor
 

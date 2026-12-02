@@ -137,6 +137,11 @@ ${section("More", "more-h", more)}
 <p>Want to help regularly? The support team is a small group that coordinates, so nothing doubles up.</p>
 <ul class="links"><li><a href="${`/${profile.slug}/join`}">Ask to join<span aria-hidden="true"> →</span></a></li></ul>
 </section>
+<section aria-labelledby="local-h">
+<h2 id="local-h">Need help yourself?</h2>
+<p>Shelter, food, pets, ID and work help in Rogers Park and across Chicago.</p>
+<ul class="links"><li><a href="${`/${profile.slug}/resources`}">See local help<span aria-hidden="true"> →</span></a></li></ul>
+</section>
 <section aria-labelledby="share-h">
 <h2 id="share-h">Share this page</h2>
 <p>Know someone who could help with one of these? Send them this page.</p>

@@ -15,6 +15,10 @@ a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .notice { border-left: 4px solid var(--fg); padding: .5rem 0 .5rem 1rem; margin: 0 0 1rem; }
 .notice h2 { font-size: 1.125rem; margin: 0 0 .5rem; }
+ul.links { list-style: none; padding: 0; margin: 0 0 .75rem; }
+ul.links li { margin: 0 0 .5rem; }
+ul.links a { display: block; min-height: 3rem; padding: .625rem 1rem; border: 2px solid currentColor; border-radius: .5rem; font-weight: 700; }
+li.post h3 { margin: 0 0 .25rem; font-size: 1.125rem; }
 nav.tabs { border-bottom: 2px solid var(--fg); }
 nav.tabs ul { list-style: none; display: flex; flex-wrap: wrap; max-width: 32rem; margin: 0 auto; padding: 0 .5rem; }
 nav.tabs li { flex: 1 1 auto; }
