@@ -3,7 +3,9 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [dev, main]
+    # feature/* too: GitHub's pull-request events have been arriving late or not at all,
+    # and a push run starts right away.
+    branches: [dev, main, "feature/**"]
 
 permissions:
   contents: read

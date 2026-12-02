@@ -1,6 +1,7 @@
 /** The shared directory of local help. Pure rules, used by the page and the data checks. */
 
 export const RESOURCE_CATEGORIES = [
+  "mental_health",
   "shelter",
   "food",
   "pets",
@@ -11,6 +12,7 @@ export const RESOURCE_CATEGORIES = [
 export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
 
 export const CATEGORY_LABELS: Readonly<Record<ResourceCategory, string>> = {
+  mental_health: "Mental health and crisis",
   shelter: "Shelter and warmth",
   food: "Food",
   pets: "For pets",
