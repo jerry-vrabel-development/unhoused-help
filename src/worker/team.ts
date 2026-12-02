@@ -297,6 +297,7 @@ ${
     ? html`<p class="meta">Nobody yet. Share your page, and people can ask to join from it.</p>`
     : html`<ul class="members">${active.map(
         (m) => html`<li><strong>${m.displayName}</strong> &lt;${m.email}&gt;
+<br><a href="${`/${slug}/messages?with=${m.id}`}">Message ${m.displayName} privately</a>
 <form method="post" action="${action}" class="row"><button type="submit" name="op" value="${`welcome:${m.id}`}" aria-label="${`Send ${m.displayName} the welcome email again`}">Send welcome email</button><button type="submit" name="op" value="${`remove:${m.id}`}" aria-label="${`Remove ${m.displayName} from the team`}">Remove</button></form></li>`,
       )}</ul>`
 }

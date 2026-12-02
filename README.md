@@ -87,10 +87,22 @@ weight, underline and a bar, never color alone. The Team tab shows a count of th
   to the public page and QR cards.
 - **Needs** (`/<name>/edit`): the needs, plus "Say thank you" by email for helpers outside the team.
 - **Team** (`/<name>/team`): approve and remove members, updates, claims, cards, the thread.
+- **Messages** (`/<name>/messages`): private one-to-one conversations with each member.
 - **Help** (`/<name>/resources`): the shared local help directory.
 - **Profile** (`/<name>/about`): intro, the can't-take line, and links.
 
-Members get three tabs: Team, Help, and the owner's public page.
+Members get four tabs: Team, Messages, Help, and the owner's public page.
+
+## Private messages
+
+Besides the team thread, the owner and each member have a private conversation that only those
+two can read (`/<name>/messages`; the owner picks a member with `?with=`, a member only ever gets
+their own). There's no email: the Messages tab shows an unread count, Home lists new messages,
+and the sender sees "Seen" once the other person has opened it. Phone numbers, addresses, times
+and routines get the same "check before sending" warning as the thread ("only Maria will see
+it"). Each person can delete what they sent. When a member leaves or is removed, the whole
+conversation is deleted, unlike thread posts, which stay as "Former member". 30 messages an hour
+per person.
 
 ## Local help
 

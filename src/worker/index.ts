@@ -46,6 +46,17 @@ import {
 import { THREAD_LIMITS, ownerFirstName } from "../core/thread.js";
 import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
+import {
+  type DmDraft,
+  conversationMember,
+  deleteDirect,
+  loadInbox,
+  openConversation,
+  renderConversation,
+  renderInbox,
+  sendDirect,
+  unreadFor,
+} from "./dm.js";
 import { type OwnerTab, memberNav, ownerNav } from "./nav.js";
 import {
   claimNeed,
@@ -170,7 +181,8 @@ type Page =
   | "join"
   | "team"
   | "thanks"
-  | "resources";
+  | "resources"
+  | "messages";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -185,8 +197,10 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "team",
   "thanks",
   "resources",
+  "messages",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
+  "messages",
   "signin",
   "signout",
   "edit",
@@ -412,7 +426,12 @@ async function handleThanks(
 /** The owner's tabs, with the count of things waiting on the Team tab. */
 async function ownerTabs(env: Env, profileId: string, slug: string, current: OwnerTab) {
   const data = await loadHome(env.DB, profileId);
-  return ownerNav(slug, current, data === null ? 0 : teamWaiting(data));
+  return ownerNav(
+    slug,
+    current,
+    data === null ? 0 : teamWaiting(data),
+    data === null ? 0 : data.unread,
+  );
 }
 
 /**
@@ -434,7 +453,12 @@ async function handleResources(
     const viewer = await loadViewer(env.DB, owner.id, session.memberId);
     if (viewer?.kind === "owner") nav = await ownerTabs(env, owner.id, owner.slug, "resources");
     else if (viewer !== null) {
-      nav = memberNav(owner.slug, ownerFirstName(view.profile.displayName), "resources");
+      nav = memberNav(
+        owner.slug,
+        ownerFirstName(view.profile.displayName),
+        "resources",
+        await unreadFor(env.DB, owner.id, viewer),
+      );
     }
   }
   return respond(
@@ -450,6 +474,101 @@ async function handleResources(
   );
 }
 
+const DM_NOTICES: Readonly<Record<string, string>> = {
+  sent: "Sent.",
+  deleted: "Deleted.",
+};
+
+/**
+ * Private messages. The owner gets an inbox and one conversation per member
+ * (?with=<member id>); a member gets their one conversation with the owner.
+ */
+async function handleMessages(
+  request: Request,
+  env: Env,
+  url: URL,
+  owner: ProfileOwner,
+  viewer: Viewer,
+  now: number,
+): Promise<Response> {
+  const row = await env.DB.prepare("SELECT display_name FROM profiles WHERE id = ?")
+    .bind(owner.id)
+    .first<{ display_name: string }>();
+  const ownerName = ownerFirstName(row?.display_name ?? owner.slug);
+  const withId = url.searchParams.get("with");
+
+  if (viewer.kind === "owner" && withId === null) {
+    if (request.method === "POST") return redirect(`/${owner.slug}/messages`);
+    return respond(
+      renderInbox({
+        slug: owner.slug,
+        inbox: await loadInbox(env.DB, owner.id),
+        timeZone: DEFAULT_TIME_ZONE,
+        nav: await ownerTabs(env, owner.id, owner.slug, "messages"),
+      }),
+      200,
+      HTML,
+    );
+  }
+
+  // Whose conversation: the owner picks a member; a member only ever has their own.
+  const member =
+    viewer.kind === "owner"
+      ? await conversationMember(env.DB, owner.id, withId ?? "")
+      : { id: viewer.id, name: viewer.name };
+  if (member === null) return redirect(`/${owner.slug}/messages`);
+  const isOwner = viewer.kind === "owner";
+  const here = isOwner ? `/${owner.slug}/messages?with=${member.id}` : `/${owner.slug}/messages`;
+  const sep = isOwner ? "&" : "?";
+
+  const show = async (draft: DmDraft | undefined, notice: string | null, status: number) => {
+    // Opening the conversation marks it read, so the tab count is worked out after.
+    const messages = await openConversation(env.DB, owner.id, member.id, isOwner, now);
+    const nav = isOwner
+      ? await ownerTabs(env, owner.id, owner.slug, "messages")
+      : memberNav(owner.slug, ownerName, "messages", await unreadFor(env.DB, owner.id, viewer));
+    return respond(
+      renderConversation({
+        slug: owner.slug,
+        viewer,
+        ownerName,
+        member,
+        messages,
+        timeZone: DEFAULT_TIME_ZONE,
+        draft,
+        notice,
+        nav,
+      }),
+      status,
+      HTML,
+    );
+  };
+
+  if (request.method !== "POST") {
+    return show(undefined, DM_NOTICES[url.searchParams.get("done") ?? ""] ?? null, 200);
+  }
+  const form = await request.formData();
+  const opValue = form.get("op");
+  const op = typeof opValue === "string" ? opValue : "";
+  if (op === "send") {
+    const result = await sendDirect({
+      db: env.DB,
+      profileId: owner.id,
+      memberId: member.id,
+      fromOwner: isOwner,
+      form,
+      now,
+    });
+    if (result.kind === "draft") return show(result.draft, null, result.status);
+    return redirect(`${here}${sep}done=sent#dm-h`);
+  }
+  if (op.startsWith("delete-dm:")) {
+    await deleteDirect(env.DB, owner.id, member.id, isOwner, op);
+    return redirect(`${here}${sep}done=deleted`);
+  }
+  return redirect(here);
+}
+
 async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Response> {
   const data = await loadHome(env.DB, owner.id);
   if (data === null) return notFound();
@@ -458,7 +577,7 @@ async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Resp
       slug: owner.slug,
       data,
       pageUrl: publicUrl(url, owner.slug),
-      nav: ownerNav(owner.slug, "home", teamWaiting(data)),
+      nav: ownerNav(owner.slug, "home", teamWaiting(data), data.unread),
     }),
     200,
     HTML,
@@ -659,7 +778,12 @@ async function handleTeam(
         nav:
           viewer.kind === "owner"
             ? await ownerTabs(env, owner.id, owner.slug, "team")
-            : memberNav(owner.slug, ownerFirstName(profile.displayName), "team"),
+            : memberNav(
+                owner.slug,
+                ownerFirstName(profile.displayName),
+                "team",
+                await unreadFor(env.DB, owner.id, viewer),
+              ),
         manage:
           viewer.kind === "owner"
             ? renderTeamSection(
@@ -890,6 +1014,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     route.page === "edit" ||
     route.page === "about" ||
     route.page === "team" ||
+    route.page === "messages" ||
     route.page === "thanks"
   ) {
     const owner = await loadOwner(env.DB, route.slug);
@@ -908,6 +1033,11 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     }
     const session = await getSession(env.DB, request, owner.id, now);
     if (session === null) return redirect(`/${owner.slug}/signin`);
+    if (route.page === "messages") {
+      const viewer = await loadViewer(env.DB, owner.id, session.memberId);
+      if (viewer === null) return redirect(`/${owner.slug}/signin`);
+      return handleMessages(request, env, url, owner, viewer, now);
+    }
     if (route.page === "team") {
       const viewer = await loadViewer(env.DB, owner.id, session.memberId);
       if (viewer === null) return redirect(`/${owner.slug}/signin`);
