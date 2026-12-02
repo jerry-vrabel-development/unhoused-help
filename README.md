@@ -61,7 +61,19 @@ npm run test:a11y  # accessibility scan (needs Chromium: npx playwright install 
 npm run dev        # local Worker
 ```
 
-### Accessibility checks
+### Photo
+
+The Profile tab also takes an optional photo (JPEG or PNG, up to 5 MB), shown on the public page instead of the avatar. It comes with a plain warning that a photo lets people recognize you in person, and a required description for screen readers that goes through the same safety check as the rest of the page (no phone numbers, addresses, times or routines).
+
+Phone photos carry metadata, often the GPS position where they were taken. Nothing is stored as uploaded. `src/core/photo.ts` rebuilds the file: for JPEG it keeps only the image segments and the JFIF header, dropping EXIF, XMP, ICC and comments; for PNG it keeps only the chunks needed to draw it, dropping text, EXIF and time. If the photo was taken sideways, it writes back a tiny EXIF block of its own holding just the orientation, so browsers show it upright. Anything that doesn't parse is refused. The tests use real photos tagged with fake GPS and prove it's gone.
+
+Cleaned photos live in R2 (binding `PHOTOS`, bucket `unhoused-help-photos`) under a random key. Replacing or removing a photo deletes the old file. Uploads are limited to 20 a day per profile. Create the bucket once before the first deploy:
+
+```
+npx wrangler r2 bucket create unhoused-help-photos
+```
+
+## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
 through the real Worker with a real local D1: public pages, sign-in, every signed-in tab for the
@@ -126,6 +138,17 @@ checked and a link to its source. Phone numbers here are organizations' publishe
 VA's homeless veterans line), shown as tap-to-call links. No hours are listed, because they change;
 the page says to call or check first. Rows with a non-https link, an unknown category or a phone
 number that isn't one are never shown. Signed in, the page shows your tabs and isn't cached.
+
+## Avatar
+
+On the Profile tab, the owner can build an avatar for the public page: a symbol (dog, paw print,
+cat, heart, star, sun, moon, coffee cup, book, bicycle, tree, house, music note, or their
+initials), a color and a shape. It's drawn as inline SVG from that fixed set of choices, so there's
+no upload, nothing that could recognize the person on the street, and nothing to store beyond
+`shield|teal|dog`. Every color has a name, the chosen option is marked in bold and underline (not
+color alone), every color pair meets 4.5:1 contrast (tested), and on the public page the avatar
+has a description like "Sam's avatar: a dog on a teal shield". A photo upload is planned as the
+other option.
 
 ## Editor
 

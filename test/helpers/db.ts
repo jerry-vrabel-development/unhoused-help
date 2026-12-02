@@ -19,7 +19,7 @@ export function statements(sql: string): string[] {
  */
 export async function makeDb(
   seed = true,
-): Promise<{ db: D1Database; dispose: () => Promise<void> }> {
+): Promise<{ db: D1Database; photos: R2Bucket; dispose: () => Promise<void> }> {
   // Wrangler's own local runtime, configured from wrangler.jsonc; nothing persists between runs.
   const proxy = await getPlatformProxy<Env>({ persist: false });
   const db = proxy.env.DB;
@@ -33,5 +33,6 @@ export async function makeDb(
       await db.prepare(stmt).run();
     }
   }
-  return { db, dispose: () => proxy.dispose() };
+  // Local R2 too, in memory, for photo tests.
+  return { db, photos: proxy.env.PHOTOS as R2Bucket, dispose: () => proxy.dispose() };
 }

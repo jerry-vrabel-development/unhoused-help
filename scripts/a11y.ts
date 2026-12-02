@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /**
  * Accessibility scan: renders every page through the real worker (with a real local D1), then
  * checks each one in Chromium with axe-core against WCAG 2.0, 2.1 and 2.2 A and AA, on a small
@@ -20,10 +21,11 @@ const MARIA = "m-Maria00000000000";
 type Page = { name: string; html: string };
 
 async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<void> }> {
-  const { db, dispose } = await makeDb();
+  const { db, photos, dispose } = await makeDb();
   const sent: { text: string }[] = [];
   const env = {
     DB: db,
+    PHOTOS: photos,
     EMAIL: {
       send: (m: { text: string }) => {
         sent.push(m);
@@ -115,6 +117,35 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
     "need:demo-n1:active": "1",
   });
   await grab("owner profile", "/demo/about");
+  await req("/demo/about", { op: "avatar", shape: "shield", color: "gold", symbol: "dog" });
+  await grab("owner profile, avatar saved", "/demo/about?avatar=saved");
+  {
+    const saved = cookie;
+    cookie = "";
+    await grab("public page with avatar", "/demo");
+    cookie = saved;
+  }
+  {
+    // A photo, posted the way the browser sends it (multipart).
+    const form = new FormData();
+    form.set("op", "photo");
+    form.set("alt", "Sam smiling, with Pepper");
+    form.set("photo", new File([readFileSync("test/fixtures/gps.jpg")], "photo.jpg"));
+    await handle(
+      new Request(`${ORIGIN}/demo/about`, {
+        method: "POST",
+        body: form,
+        headers: { "Sec-Fetch-Site": "same-origin", Cookie: cookie },
+      }),
+      env,
+    );
+    await grab("owner profile, photo saved", "/demo/about?photo=saved");
+    await grab("owner profile, photo refused", "/demo/about?photo=alt-unsafe");
+    const saved = cookie;
+    cookie = "";
+    await grab("public page with photo", "/demo");
+    cookie = saved;
+  }
   await grab("owner team", "/demo/team");
   await grab("owner team, warning", "/demo/team", { op: "post", body: "Meet at 7pm" });
   await grab("owner messages", "/demo/messages");

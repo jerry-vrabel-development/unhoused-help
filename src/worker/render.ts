@@ -1,4 +1,6 @@
 import { helpWithNeedMailto, offerMailto, shareByEmail, shareBySms } from "../core/actions.js";
+import { avatarSvg, describeAvatar, initialsOf } from "../core/avatar.js";
+import { photoImg } from "./photo.js";
 import { formatDate } from "../core/dates.js";
 import { type RawHtml, html, raw, toString } from "../core/html.js";
 import { type Link, type ProfileView, isPaymentLink, lastUpdated } from "../core/profile.js";
@@ -13,6 +15,9 @@ const STYLES = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 36rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.avatar-wrap { margin: 0 0 .75rem; }
+.avatar-wrap svg { display: block; }
+.avatar-wrap .photo { display: block; width: 8rem; height: auto; border-radius: .75rem; }
 h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .25rem; }
 h2 { font-size: 1.125rem; margin: 2rem 0 .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 p { margin: 0 0 .75rem; }
@@ -105,6 +110,13 @@ ${n.action === null ? null : html`<a class="button" href="${n.action.url}" rel="
 <body>
 <main>
 <header>
+${
+  profile.photo != null
+    ? html`<div class="avatar-wrap">${photoImg({ slug: profile.slug, ...profile.photo })}</div>`
+    : profile.avatar === null || profile.avatar === undefined
+      ? null
+      : html`<div class="avatar-wrap">${avatarSvg(profile.avatar, { size: 96, initials: initialsOf(profile.displayName), label: `${profile.displayName}'s avatar: ${describeAvatar(profile.avatar)}` })}</div>`
+}
 <h1>${profile.displayName}</h1>
 <p class="area">${profile.area}</p>
 <p>${profile.intro}</p>
