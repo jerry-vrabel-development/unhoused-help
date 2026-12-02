@@ -48,6 +48,7 @@ import { THREAD_LIMITS, claimAlertEmail, ownerFirstName } from "../core/thread.j
 import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
 import { loadAvatar, renderAvatarPicker, saveAvatar } from "./avatar.js";
+import { iconBytes, manifest } from "./install.js";
 import { loadPhoto, photoNotice, renderPhotoBox, savePhoto, servePhoto } from "./photo.js";
 import { PHOTO_LIMITS } from "../core/photo.js";
 import {
@@ -119,7 +120,7 @@ export const MAIL_FROM = { email: "no-reply@unhoused-help.app", name: "unhoused-
 /** Headers every response carries. No scripts are served, so the CSP is strict. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy":
-    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
@@ -190,7 +191,11 @@ type Page =
   | "resources"
   | "messages"
   | "unsubscribe"
-  | "photo";
+  | "photo"
+  | "manifest.webmanifest"
+  | "icon-180.png"
+  | "icon-192.png"
+  | "icon-512.png";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -208,6 +213,10 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "messages",
   "unsubscribe",
   "photo",
+  "manifest.webmanifest",
+  "icon-180.png",
+  "icon-192.png",
+  "icon-512.png",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
   "messages",
@@ -1238,6 +1247,23 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   switch (route.page) {
     case "card":
       return respond(renderCardSheet(view, pageUrl), 200, HTML, PUBLIC_CACHE);
+    case "manifest.webmanifest":
+      return respond(
+        manifest(view.profile.slug, view.profile.displayName),
+        200,
+        "application/manifest+json; charset=utf-8",
+        PUBLIC_CACHE,
+      );
+    case "icon-180.png":
+    case "icon-192.png":
+    case "icon-512.png":
+      return new Response(iconBytes(route.page), {
+        headers: {
+          ...SECURITY_HEADERS,
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
     case "qr.svg":
       return respond(
         qrSvg(pageUrl, `QR code for ${pageUrl.replace(/^https?:\/\//, "")}`),

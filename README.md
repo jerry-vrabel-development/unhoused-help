@@ -73,6 +73,12 @@ Cleaned photos live in R2 (binding `PHOTOS`, bucket `unhoused-help-photos`) unde
 npx wrangler r2 bucket create unhoused-help-photos
 ```
 
+## Install as an app
+
+Each profile is installable as a home-screen app, with no JavaScript. `/<slug>/manifest.webmanifest` describes it: it opens on `/<slug>/home` (the owner's Home, or a member's Team page), scoped to `/<slug>/`, with a house-and-heart icon in three sizes (`/<slug>/icon-*.png`, embedded in `src/worker/icons.ts`). Signed-in pages link the manifest and the iPhone icon; the public page doesn't, since visitors aren't meant to install someone else's page. The CSP allows `manifest-src 'self'`.
+
+Because there's no script, there's no custom install button. Instead, a folded "Put this app on your phone's home screen" box on Home (and on a member's Team page) gives the steps for Android Chrome and iPhone Safari. On iPhone, sign-in links from email open in Safari, not the installed app, so the box says to sign in in Safari before adding it.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
