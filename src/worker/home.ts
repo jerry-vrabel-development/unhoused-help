@@ -1,3 +1,4 @@
+import { installBox } from "./install.js";
 import { type RawHtml, html } from "../core/html.js";
 import { ownerFirstName } from "../core/thread.js";
 import { page } from "./layout.js";
@@ -108,6 +109,7 @@ ${todo.length === 0 ? html`<p>Nothing right now.</p>` : html`<ul class="todo">${
 <div><dt>Team</dt><dd>${String(data.members)}</dd></div>
 </dl>
 </section>
+${installBox()}
 <section aria-labelledby="page-h">
 <h2 id="page-h">Your page</h2>
 <p><a href="${`/${slug}`}">${opts.pageUrl.replace(/^https?:\/\//, "")}</a></p>

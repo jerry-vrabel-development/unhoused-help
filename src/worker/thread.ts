@@ -1,3 +1,4 @@
+import { installBox } from "./install.js";
 import { randomToken, sha256Hex } from "../core/auth.js";
 import { type RawHtml, html } from "../core/html.js";
 import {
@@ -241,6 +242,7 @@ ${form}
 ${thread}
 ${opts.myCards ?? null}
 ${who}
+${viewer.kind === "member" ? installBox() : null}
 ${settings}
 <p><a href="${`/${slug}`}">Back to the page</a>${viewer.kind === "owner" ? html` · <a href="${`/${slug}/edit`}">Edit the page</a>` : null}</p>
 <form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,

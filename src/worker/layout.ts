@@ -28,6 +28,8 @@ label.choice:has(input:checked) { font-weight: 800; text-decoration: underline; 
 .avatar-now p { margin: 0; }
 .avatar-now .photo { width: 5.5rem; height: auto; border-radius: .5rem; flex: none; }
 #photo label[for="photo-alt"] { display: block; margin-top: 1rem; }
+.install summary { font-weight: 700; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.install h3 { font-size: 1.0625rem; margin: 1rem 0 .25rem; }
 .warn { border-left: 4px solid var(--fg); padding: .25rem 0 .25rem .75rem; }
 nav.tabs { border-bottom: 2px solid var(--fg); }
 nav.tabs ul { list-style: none; display: flex; flex-wrap: wrap; max-width: 32rem; margin: 0 auto; padding: 0 .5rem; }
@@ -103,6 +105,9 @@ export function page(title: string, body: RawHtml, nav: RawHtml | null = null): 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0f766e">
 <style>${raw(STYLES)}</style>
 </head>
 <body>${nav === null ? null : html`<a class="skip" href="#content">Skip to content</a>${nav}`}<main id="content">${body}</main></body>
