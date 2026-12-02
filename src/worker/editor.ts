@@ -519,6 +519,8 @@ export function renderEditor(opts: {
   links?: readonly LinkInput[];
   /** Extra boxes after the form (the Needs page's "Say thank you"). */
   team?: RawHtml;
+  /** A box above the form (the Profile page's avatar picker). */
+  top?: RawHtml;
   /** need id → name of the support team member who claimed it. */
   claims?: ReadonlyMap<string, string>;
   issues: readonly FieldIssue[];
@@ -577,6 +579,7 @@ ${linkFieldset(newLink, existingLinks.length, existingLinks.length + 1, issues)}
     html`<h1>${title}</h1>
 <p><a href="${`/${slug}`}">View your page (/${slug})</a>${section === "about" ? html` · <a href="${`/${slug}/card`}">Print QR cards</a>` : null}</p>
 ${summary}
+${opts.top ?? null}
 <form method="post" action="${action}" novalidate>
 <button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
 <input type="hidden" name="section" value="${section}">

@@ -11,7 +11,7 @@ import {
 export async function loadProfile(db: D1Database, slug: string): Promise<ProfileView | null> {
   const row = await db
     .prepare(
-      `SELECT id, slug, display_name, intro, area, contact_email, work_email, cant_use, updated_at
+      `SELECT id, slug, display_name, intro, area, contact_email, work_email, cant_use, avatar, photo_key, photo_alt, photo_width, photo_height, updated_at
          FROM profiles WHERE slug = ? AND status = 'active'`,
     )
     .bind(slug)

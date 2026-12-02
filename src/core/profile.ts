@@ -1,7 +1,16 @@
+import { type Avatar, parseAvatar } from "./avatar.js";
 import { validateNeedAction } from "./actions.js";
 import { toDateOnly } from "./dates.js";
 import { type LinkKind, LINK_RULES, isLinkKind, validateLink } from "./links.js";
 import { type NeedKind, isNeedKind } from "./needs.js";
+
+export interface ProfilePhoto {
+  /** Changes whenever the photo is replaced, so caches fetch the new one. */
+  version: string;
+  alt: string;
+  width: number;
+  height: number;
+}
 
 export interface Profile {
   id: string;
@@ -16,6 +25,10 @@ export interface Profile {
   cantUse: string | null;
   /** Date only, 'YYYY-MM-DD'. */
   updatedOn: string;
+  /** Build-your-own avatar, or null for none. */
+  avatar?: Avatar | null;
+  /** A photo, shown instead of the avatar. Its size is the upright size. */
+  photo?: ProfilePhoto | null;
 }
 
 export interface Need {
@@ -83,6 +96,8 @@ export function parseProfileRow(row: Row): Profile | null {
     workEmail: str(row, "work_email"),
     cantUse: str(row, "cant_use"),
     updatedOn,
+    avatar: parseAvatar(row.avatar),
+    photo: parsePhotoColumns(row),
   };
 }
 
@@ -126,4 +141,17 @@ export function lastUpdated(view: ProfileView): string {
   return [view.profile.updatedOn, ...view.needs.map((n) => n.updatedOn)].reduce((a, b) =>
     b > a ? b : a,
   );
+}
+
+/** The photo columns, or null unless every one of them is present and sensible. */
+export function parsePhotoColumns(row: Row): ProfilePhoto | null {
+  const key = str(row, "photo_key");
+  const alt = str(row, "photo_alt");
+  const width = row.photo_width;
+  const height = row.photo_height;
+  if (key === null || alt === null || typeof width !== "number" || typeof height !== "number") {
+    return null;
+  }
+  if (width < 1 || height < 1) return null;
+  return { version: key.slice(-8), alt, width, height };
 }

@@ -24,5 +24,7 @@
       "allowed_sender_addresses": ["no-reply@unhoused-help.app"],
     },
   ],
-  // R2 (photos) arrives with the PR that uses it.
+  // Profile photos, stored after their location and other metadata are stripped.
+  // Create the bucket once with `npx wrangler r2 bucket create unhoused-help-photos`.
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "unhoused-help-photos" }],
 }

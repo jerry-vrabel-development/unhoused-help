@@ -19,6 +19,16 @@ ul.links { list-style: none; padding: 0; margin: 0 0 .75rem; }
 ul.links li { margin: 0 0 .5rem; }
 ul.links a { display: block; min-height: 3rem; padding: .625rem 1rem; border: 2px solid currentColor; border-radius: .5rem; font-weight: 700; }
 li.post h3 { margin: 0 0 .25rem; font-size: 1.125rem; }
+fieldset.choices { border: 1px solid var(--line); border-radius: .5rem; margin: 0 0 1rem; padding: .5rem .75rem .75rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .25rem .5rem; }
+fieldset.choices legend { font-weight: 700; }
+label.choice { display: flex; align-items: center; gap: .5rem; min-height: 3rem; font-weight: 400; margin: 0; cursor: pointer; }
+label.choice input { width: 1.25rem; height: 1.25rem; flex: none; }
+label.choice:has(input:checked) { font-weight: 800; text-decoration: underline; }
+.avatar-now { display: flex; align-items: center; gap: 1rem; margin: 0 0 .5rem; }
+.avatar-now p { margin: 0; }
+.avatar-now .photo { width: 5.5rem; height: auto; border-radius: .5rem; flex: none; }
+#photo label[for="photo-alt"] { display: block; margin-top: 1rem; }
+.warn { border-left: 4px solid var(--fg); padding: .25rem 0 .25rem .75rem; }
 nav.tabs { border-bottom: 2px solid var(--fg); }
 nav.tabs ul { list-style: none; display: flex; flex-wrap: wrap; max-width: 32rem; margin: 0 auto; padding: 0 .5rem; }
 nav.tabs li { flex: 1 1 0; min-width: 0; }
@@ -40,7 +50,7 @@ dl.stats dd { margin: 0; font-size: 1.5rem; font-weight: 800; }
 fieldset.need { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem 1rem; margin: 0 0 1rem; }
 legend { font-weight: 700; padding: 0 .25rem; }
 .field { margin: 0 0 .875rem; }
-input:not([type=checkbox]):not([type=hidden]), select, textarea { width: 100%; font: inherit; padding: .625rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
+input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea { width: 100%; font: inherit; padding: .625rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
 textarea { resize: vertical; }
 [aria-invalid=true] { border-width: 4px; border-style: double; }
 .msg { margin: .375rem 0 0; }

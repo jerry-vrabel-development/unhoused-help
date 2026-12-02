@@ -47,6 +47,9 @@ import {
 import { THREAD_LIMITS, claimAlertEmail, ownerFirstName } from "../core/thread.js";
 import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
+import { loadAvatar, renderAvatarPicker, saveAvatar } from "./avatar.js";
+import { loadPhoto, photoNotice, renderPhotoBox, savePhoto, servePhoto } from "./photo.js";
+import { PHOTO_LIMITS } from "../core/photo.js";
 import {
   type DmDraft,
   conversationMember,
@@ -106,6 +109,8 @@ export interface Env {
   DB: D1Database;
   /** Cloudflare Email Service. Absent in local dev, where the link is shown on the page instead. */
   EMAIL?: SendEmail;
+  /** R2 bucket for profile photos. Absent means photo upload is turned off. */
+  PHOTOS?: R2Bucket;
 }
 
 /** The address sign-in emails come from (must match allowed_sender_addresses in wrangler.jsonc). */
@@ -184,7 +189,8 @@ type Page =
   | "thanks"
   | "resources"
   | "messages"
-  | "unsubscribe";
+  | "unsubscribe"
+  | "photo";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -201,6 +207,7 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "resources",
   "messages",
   "unsubscribe",
+  "photo",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
   "messages",
@@ -426,6 +433,12 @@ async function handleThanks(
     HTML,
   );
 }
+
+const AVATAR_NOTICES: Readonly<Record<string, string>> = {
+  saved: "Avatar saved. It's on your page now.",
+  removed: "Avatar removed from your page.",
+  invalid: "That didn't save. Please pick a symbol, a color and a shape.",
+};
 
 /** The owner's tabs, with the count of things waiting on the Team tab. */
 async function ownerTabs(env: Env, profileId: string, slug: string, current: OwnerTab) {
@@ -657,6 +670,24 @@ async function handleEdit(
   if (data === null) return notFound();
   const path = section === "needs" ? "edit" : "about";
   const nav = await ownerTabs(env, data.profileId, data.slug, section);
+  const avatarBox = async (notice: string | null, photoNotice: string | null = null) => {
+    if (section !== "about") return {};
+    const photo = await loadPhoto(env.DB, data.profileId);
+    return {
+      top: html`${renderAvatarPicker({
+        slug: data.slug,
+        displayName: data.displayName,
+        current: await loadAvatar(env.DB, data.profileId),
+        notice,
+        photoShown: photo !== null,
+      })}${renderPhotoBox({
+        slug: data.slug,
+        current: photo,
+        enabled: env.PHOTOS !== undefined,
+        notice: photoNotice,
+      })}`,
+    };
+  };
 
   if (request.method !== "POST") {
     return respond(
@@ -675,6 +706,10 @@ async function handleEdit(
               }),
             }
           : {}),
+        ...(await avatarBox(
+          AVATAR_NOTICES[url.searchParams.get("avatar") ?? ""] ?? null,
+          photoNotice(url.searchParams.get("photo")),
+        )),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
         notice:
@@ -688,7 +723,29 @@ async function handleEdit(
     );
   }
 
+  // Refuse an oversized upload before reading it (5 MB photo plus room for the other fields).
+  if (
+    section === "about" &&
+    Number(request.headers.get("Content-Length") ?? "0") > PHOTO_LIMITS.bytes + 64 * 1024
+  ) {
+    return redirect(`/${data.slug}/about?photo=too-big#photo-h`);
+  }
   const form = await request.formData();
+  const op = form.get("op");
+  if (section === "about" && (op === "photo" || op === "photo-off")) {
+    const result = await savePhoto({
+      db: env.DB,
+      photos: env.PHOTOS,
+      profileId: data.profileId,
+      form,
+      now,
+    });
+    return redirect(`/${data.slug}/about?photo=${result}#photo-h`);
+  }
+  if (section === "about" && (op === "avatar" || op === "avatar-off")) {
+    const result = await saveAvatar(env.DB, data.profileId, form);
+    return redirect(`/${data.slug}/about?avatar=${result}#avatar-h`);
+  }
   const parsed = parseEditorForm(form, data.stored, data.storedLinks);
   // Each page changes only its own section. Anything else in the form is ignored and the
   // stored values are kept, so nothing skips the checks for the page it belongs to.
@@ -716,6 +773,7 @@ async function handleEdit(
         links,
         claims: await loadClaimNames(env.DB, data.profileId),
         ...(section === "needs" ? { team: await ownerBoxes(env, data, {}) } : {}),
+        ...(await avatarBox(null)),
         issues,
         saved: false,
         nav,
@@ -1171,6 +1229,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     );
   }
 
+  if (route.page === "photo") {
+    return (await servePhoto(env.DB, env.PHOTOS, route.slug, SECURITY_HEADERS)) ?? notFound();
+  }
   const view = await loadProfile(env.DB, route.slug);
   if (view === null) return notFound();
   const pageUrl = publicUrl(url, route.slug);
