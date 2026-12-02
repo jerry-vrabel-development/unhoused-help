@@ -21,11 +21,12 @@ ul.links a { display: block; min-height: 3rem; padding: .625rem 1rem; border: 2p
 li.post h3 { margin: 0 0 .25rem; font-size: 1.125rem; }
 nav.tabs { border-bottom: 2px solid var(--fg); }
 nav.tabs ul { list-style: none; display: flex; flex-wrap: wrap; max-width: 32rem; margin: 0 auto; padding: 0 .5rem; }
-nav.tabs li { flex: 1 1 auto; }
+nav.tabs li { flex: 1 1 0; min-width: 0; }
 nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.25rem; padding: .375rem .25rem; text-decoration: none; font-weight: 600; font-size: .9375rem; color: var(--link); border-bottom: 4px solid transparent; }
 nav.tabs a .icon { font-size: 1.25rem; line-height: 1; }
 nav.tabs a[aria-current=page] { color: var(--fg); font-weight: 800; border-bottom-color: var(--fg); text-decoration: underline; text-underline-offset: .2em; }
 nav.tabs .count { display: inline-block; min-width: 1.4em; margin-left: .2em; padding: 0 .3em; border: 2px solid currentColor; border-radius: 1em; font-size: .8125rem; line-height: 1.3; }
+@media (max-width: 430px) { nav.tabs ul { padding: 0 .125rem; } nav.tabs a { font-size: .75rem; padding: .375rem 0; } nav.tabs .count { margin-left: .1em; padding: 0 .2em; font-size: .6875rem; } }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { position: static; display: block; padding: .75rem 1rem; }
 ul.todo { list-style: none; padding: 0; }

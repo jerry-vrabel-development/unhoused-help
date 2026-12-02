@@ -5,6 +5,7 @@ import { checkText } from "../core/safety.js";
 import { ownerFirstName } from "../core/thread.js";
 import { allow } from "./auth.js";
 import { THANKS_LIMITS, newCard } from "./thanks.js";
+import { forgetConversation } from "./dm.js";
 import type { Viewer } from "./thread.js";
 
 /** Claims: "I've got this" on an open need, so the support team doesn't double up. */
@@ -119,6 +120,7 @@ export function forgetMemberStatements(db: D1Database, memberId: string): D1Prep
   return [
     db.prepare("DELETE FROM claims WHERE member_id = ?").bind(memberId),
     db.prepare("UPDATE thanks SET member_id = NULL WHERE member_id = ?").bind(memberId),
+    forgetConversation(db, memberId),
   ];
 }
 

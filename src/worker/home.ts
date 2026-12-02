@@ -12,6 +12,8 @@ export interface HomeData {
   openNeeds: number;
   metNeeds: number;
   members: number;
+  /** Private messages from members the owner hasn't read. */
+  unread: number;
 }
 
 export async function loadHome(db: D1Database, profileId: string): Promise<HomeData | null> {
@@ -27,7 +29,9 @@ export async function loadHome(db: D1Database, profileId: string): Promise<HomeD
            (SELECT COUNT(*) FROM members WHERE profile_id = ?1 AND status = 'pending') AS pending,
            (SELECT COUNT(*) FROM members WHERE profile_id = ?1 AND status = 'active') AS members,
            (SELECT COUNT(*) FROM needs WHERE profile_id = ?1 AND active = 1 AND done_on IS NULL) AS open,
-           (SELECT COUNT(*) FROM needs WHERE profile_id = ?1 AND active = 1 AND done_on IS NOT NULL) AS met`,
+           (SELECT COUNT(*) FROM needs WHERE profile_id = ?1 AND active = 1 AND done_on IS NOT NULL) AS met,
+           (SELECT COUNT(*) FROM direct_messages d JOIN members m ON m.id = d.member_id AND m.status = 'active'
+              WHERE d.profile_id = ?1 AND d.from_owner = 0 AND d.read_at IS NULL) AS unread`,
       )
       .bind(profileId),
     db
@@ -46,6 +50,7 @@ export async function loadHome(db: D1Database, profileId: string): Promise<HomeD
     members: c.members ?? 0,
     openNeeds: c.open ?? 0,
     metNeeds: c.met ?? 0,
+    unread: c.unread ?? 0,
     claimed: (claimed?.results ?? []).map((r) => ({
       label: String(r.label),
       name: String(r.display_name),
@@ -67,6 +72,11 @@ export function renderHome(opts: {
   const { slug, data } = opts;
   const name = ownerFirstName(data.displayName);
   const todo: RawHtml[] = [];
+  if (data.unread > 0) {
+    todo.push(
+      html`<li><a href="${`/${slug}/messages`}">${data.unread === 1 ? "1 new private message" : `${String(data.unread)} new private messages`}</a><br><span class="meta">From your support team.</span></li>`,
+    );
+  }
   if (data.pendingJoins > 0) {
     todo.push(
       html`<li><a href="${`/${slug}/team#team`}">${data.pendingJoins === 1 ? "1 person wants" : `${String(data.pendingJoins)} people want`} to join your support team</a><br><span class="meta">Approve only people you're comfortable with.</span></li>`,
