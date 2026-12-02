@@ -13,3 +13,4 @@ export * from "./editor.js";
 export * from "./team.js";
 export * from "./cards.js";
 export * from "./thread.js";
+export * from "./resources.js";

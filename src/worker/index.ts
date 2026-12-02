@@ -45,6 +45,7 @@ import {
 } from "./thread.js";
 import { THREAD_LIMITS, ownerFirstName } from "../core/thread.js";
 import { loadHome, renderHome, teamWaiting } from "./home.js";
+import { loadResources, renderResources } from "./resources.js";
 import { type OwnerTab, memberNav, ownerNav } from "./nav.js";
 import {
   claimNeed,
@@ -168,7 +169,8 @@ type Page =
   | "about"
   | "join"
   | "team"
-  | "thanks";
+  | "thanks"
+  | "resources";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -182,6 +184,7 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "join",
   "team",
   "thanks",
+  "resources",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
   "signin",
@@ -410,6 +413,41 @@ async function handleThanks(
 async function ownerTabs(env: Env, profileId: string, slug: string, current: OwnerTab) {
   const data = await loadHome(env.DB, profileId);
   return ownerNav(slug, current, data === null ? 0 : teamWaiting(data));
+}
+
+/**
+ * The shared directory, reached from any profile. Signed in, it shows that
+ * person's tabs and isn't cached; signed out, it's a public page.
+ */
+async function handleResources(
+  request: Request,
+  env: Env,
+  slug: string,
+  now: number,
+): Promise<Response> {
+  const owner = await loadOwner(env.DB, slug);
+  const view = await loadProfile(env.DB, slug);
+  if (owner === null || view === null) return notFound();
+  const session = await getSession(env.DB, request, owner.id, now);
+  let nav = null;
+  if (session !== null) {
+    const viewer = await loadViewer(env.DB, owner.id, session.memberId);
+    if (viewer?.kind === "owner") nav = await ownerTabs(env, owner.id, owner.slug, "resources");
+    else if (viewer !== null) {
+      nav = memberNav(owner.slug, ownerFirstName(view.profile.displayName), "resources");
+    }
+  }
+  return respond(
+    renderResources({
+      slug: owner.slug,
+      displayName: view.profile.displayName,
+      resources: await loadResources(env.DB),
+      nav,
+    }),
+    200,
+    HTML,
+    nav === null ? PUBLIC_CACHE : "no-store",
+  );
 }
 
 async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Response> {
@@ -843,6 +881,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   if (route.page === "join") return handleJoin(request, env, url, route.slug, now);
+  if (route.page === "resources") return handleResources(request, env, route.slug, now);
 
   if (
     route.page === "signin" ||

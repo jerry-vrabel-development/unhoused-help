@@ -2,8 +2,8 @@ import { type RawHtml, html } from "../core/html.js";
 
 /** The signed-in tabs. The current tab is marked in words for screen readers and by weight, underline and border, never color alone. */
 
-export type OwnerTab = "home" | "needs" | "team" | "about";
-export type MemberTab = "team" | "page";
+export type OwnerTab = "home" | "needs" | "team" | "resources" | "about";
+export type MemberTab = "team" | "resources" | "page";
 
 interface Tab {
   key: string;
@@ -32,6 +32,7 @@ export function ownerNav(slug: string, current: OwnerTab, teamCount = 0): RawHtm
       { key: "home", href: `/${slug}/home`, icon: "🏠", label: "Home" },
       { key: "needs", href: `/${slug}/edit`, icon: "📝", label: "Needs" },
       { key: "team", href: `/${slug}/team`, icon: "🤝", label: "Team", count: teamCount },
+      { key: "resources", href: `/${slug}/resources`, icon: "🧭", label: "Help" },
       { key: "about", href: `/${slug}/about`, icon: "👤", label: "Profile" },
     ],
     current,
@@ -44,6 +45,7 @@ export function memberNav(slug: string, ownerName: string, current: MemberTab): 
     "Support team pages",
     [
       { key: "team", href: `/${slug}/team`, icon: "🤝", label: "Team" },
+      { key: "resources", href: `/${slug}/resources`, icon: "🧭", label: "Help" },
       { key: "page", href: `/${slug}`, icon: "📄", label: `${ownerName}'s page` },
     ],
     current,
