@@ -87,6 +87,15 @@ A daily Cron Trigger (`src/worker/cleanup.ts`, 3:17 a.m. Chicago time) deletes e
 
 `/privacy` is a site-wide, plain-language page: what's stored, who can see it and how long it's kept. Every period it states is enforced in code. It's linked from every public page and from the join and sign-in forms, so people see it before giving an email. An owner's **Your data** page (`/<slug>/data`, linked from Home) downloads everything about the page and its team as one JSON file (no token hashes, nothing from other pages), or deletes the page and everything in it after they type the page's name. The delete removes every child table explicitly, then the profile, then the photo file, and signs everyone out.
 
+## Inviting someone to have a page
+
+```
+npm run invite            # on the live site
+npm run invite -- --local # on your local dev database
+```
+
+It prints a one-time link (good for 14 days) to send to the person. The site stores only a hash of it, with when it was made and when it expires, and nothing about who it's for. The link opens `/start`, where they choose their page's address, name, neighborhood and intro, a private sign-in email and a public contact email. The same safety checks as the editor apply, and a street address, time or routine is refused here. Creating the page and spending the invite happen in one transaction: an invite makes one page even if it's submitted twice at once, and a taken address keeps the invite for another try. A sign-in link then goes to their email, which proves it's theirs. Whoever sent the invite has no part in the page after that. Unused invites are deleted by the daily cleanup once they expire.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
