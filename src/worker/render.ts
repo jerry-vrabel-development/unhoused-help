@@ -167,7 +167,7 @@ ${section("More", "more-h", more)}
 <h2 id="contact-h">Contact</h2>
 <p>${profile.workEmail === null ? null : "For help or offers: "}<a href="${`mailto:${profile.contactEmail}`}">${profile.contactEmail}</a></p>
 </section>
-<footer class="meta"><p>Page last updated <time datetime="${updated}">${formatDate(updated)}</time>.</p></footer>
+<footer class="meta"><p>Page last updated <time datetime="${updated}">${formatDate(updated)}</time>. <a href="/privacy">Privacy</a>: no tracking, no location.</p></footer>
 </main>
 </body>
 </html>`;

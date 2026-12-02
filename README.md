@@ -83,6 +83,10 @@ Because there's no script, there's no custom install button. Instead, a folded "
 
 A daily Cron Trigger (`src/worker/cleanup.ts`, 3:17 a.m. Chicago time) deletes expired sessions, sign-in links, rate-limit counters older than two days, and join requests nobody answered within 30 days. A sign-in link is deleted the moment it's used, so the email address isn't kept. Every signed-in page has **Sign out on all devices** for a lost or borrowed phone. The owner's version ends all owner sessions; a member's ends only theirs.
 
+## Privacy page, download and delete
+
+`/privacy` is a site-wide, plain-language page: what's stored, who can see it and how long it's kept. Every period it states is enforced in code. It's linked from every public page and from the join and sign-in forms, so people see it before giving an email. An owner's **Your data** page (`/<slug>/data`, linked from Home) downloads everything about the page and its team as one JSON file (no token hashes, nothing from other pages), or deletes the page and everything in it after they type the page's name. The delete removes every child table explicitly, then the profile, then the photo file, and signs everyone out.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
