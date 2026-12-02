@@ -245,7 +245,7 @@ ${who}
 ${viewer.kind === "member" ? installBox() : null}
 ${settings}
 <p><a href="${`/${slug}`}">Back to the page</a>${viewer.kind === "owner" ? html` · <a href="${`/${slug}/edit`}">Edit the page</a>` : null}</p>
-<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button> <button type="submit" name="all" value="1">Sign out on all devices</button></form>`,
     opts.nav ?? null,
   );
 }

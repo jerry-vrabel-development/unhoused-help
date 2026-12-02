@@ -588,7 +588,7 @@ ${errors.length === 0 && warnings.length > 0 ? html`<input type="hidden" name="c
 <button type="submit" name="op" value="save" class="primary">${saveLabel}</button>
 </form>
 ${opts.team ?? null}
-<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button> <button type="submit" name="all" value="1">Sign out on all devices</button></form>`,
     opts.nav ?? null,
   );
 }

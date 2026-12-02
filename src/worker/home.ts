@@ -119,7 +119,7 @@ ${installBox()}
 <li><a href="${`/${slug}/about`}">Edit your intro and links</a></li>
 </ul>
 </section>
-<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+<form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button> <button type="submit" name="all" value="1">Sign out on all devices</button></form>`,
     opts.nav,
   );
 }

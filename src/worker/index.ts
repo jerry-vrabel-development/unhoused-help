@@ -49,6 +49,7 @@ import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
 import { loadAvatar, renderAvatarPicker, saveAvatar } from "./avatar.js";
 import { iconBytes, manifest } from "./install.js";
+import { cleanup } from "./cleanup.js";
 import { loadPhoto, photoNotice, renderPhotoBox, savePhoto, servePhoto } from "./photo.js";
 import { PHOTO_LIMITS } from "../core/photo.js";
 import {
@@ -126,6 +127,14 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
 };
+
+/**
+ * A notice picked by a name from the address (?done=saved). Only the table's own keys
+ * count, so names like "constructor" can't reach built-in object properties.
+ */
+function noticeFor(table: Readonly<Record<string, string>>, key: string | null): string | null {
+  return key !== null && Object.hasOwn(table, key) ? (table[key] ?? null) : null;
+}
 
 /** Public pages may be cached briefly, so edits show within about a minute. */
 const PUBLIC_CACHE = "public, max-age=60";
@@ -571,7 +580,7 @@ async function handleMessages(
   };
 
   if (request.method !== "POST") {
-    return show(undefined, DM_NOTICES[url.searchParams.get("done") ?? ""] ?? null, 200);
+    return show(undefined, noticeFor(DM_NOTICES, url.searchParams.get("done")), 200);
   }
   const form = await request.formData();
   const opValue = form.get("op");
@@ -716,7 +725,7 @@ async function handleEdit(
             }
           : {}),
         ...(await avatarBox(
-          AVATAR_NOTICES[url.searchParams.get("avatar") ?? ""] ?? null,
+          noticeFor(AVATAR_NOTICES, url.searchParams.get("avatar")),
           photoNotice(url.searchParams.get("photo")),
         )),
         issues: [],
@@ -960,7 +969,7 @@ async function handleTeam(
             ? renderTeamSection(
                 owner.slug,
                 await loadMembers(env.DB, owner.id),
-                TEAM_NOTICES[url.searchParams.get("team") ?? ""] ?? null,
+                noticeFor(TEAM_NOTICES, url.searchParams.get("team")),
               )
             : null,
         sendCard:
@@ -981,7 +990,7 @@ async function handleTeam(
   if (request.method !== "POST") {
     const key = url.searchParams.get("done") ?? "";
     const emailed = url.searchParams.get("emailed");
-    let notice = POST_NOTICES[key] ?? null;
+    let notice = noticeFor(POST_NOTICES, key);
     if (key === "posted" && emailed !== null && /^\d{1,3}$/.test(emailed)) {
       notice = `Update posted and emailed to ${emailed} ${emailed === "1" ? "member" : "members"}.`;
     }
@@ -1151,7 +1160,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       renderCardPage(card, `${publicOrigin(url)}/t/${card.id}`, publicUrl(url, card.profile.slug)),
       200,
       HTML,
-      PUBLIC_CACHE,
+      // A private link that may carry a personal note: never kept in a shared cache.
+      "private, no-store",
     );
   }
 
@@ -1197,7 +1207,10 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     if (route.page === "signout") {
       if (isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
       if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
-      return redirect(`/${owner.slug}`, 303, { "Set-Cookie": await endSession(env.DB, request) });
+      const all = (await request.formData()).get("all") === "1";
+      return redirect(`/${owner.slug}`, 303, {
+        "Set-Cookie": await endSession(env.DB, request, all),
+      });
     }
     if (route.page === "thanks" && isRead) {
       return respond("Method not allowed", 405, "text/plain; charset=utf-8");
@@ -1278,4 +1291,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
 export default {
   fetch: handle,
+  /** Daily cleanup of expired and no-longer-needed personal data (see cleanup.ts). */
+  async scheduled(_controller, env) {
+    await cleanup(env.DB, Date.now());
+  },
 } satisfies ExportedHandler<Env>;
