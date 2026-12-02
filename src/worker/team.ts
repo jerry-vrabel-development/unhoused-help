@@ -277,7 +277,6 @@ export function renderTeamSection(
   return html`<section aria-labelledby="team-h" id="team">
 <h2 id="team-h">Support team</h2>
 ${notice === null ? null : html`<p class="notice" role="status">${notice}</p>`}
-<p><a href="${`/${slug}/team`}">Open the team page</a> to post updates and read the thread.</p>
 ${
   pending.length === 0
     ? html`<p class="meta">No new requests.</p>`

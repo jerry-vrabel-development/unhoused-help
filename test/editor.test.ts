@@ -254,7 +254,7 @@ describe("saving", () => {
   });
 
   it("updates the intro and the can't-take line, and clears it when emptied", async () => {
-    await req("/demo/edit", { form: await formFor({ intro: "New intro.", "cant-use": "" }) });
+    await req("/demo/about", { form: await formFor({ intro: "New intro.", "cant-use": "" }) });
     const p = await db
       .prepare("SELECT intro, cant_use FROM profiles WHERE id = 'demo-profile'")
       .first<{ intro: string; cant_use: string | null }>();
@@ -394,7 +394,7 @@ async function links(): Promise<LinkRow[]> {
 
 describe("editing links", () => {
   it("shows every link with type, text and URL, plus an add row", async () => {
-    const body = await (await req("/demo/edit")).text();
+    const body = await (await req("/demo/about")).text();
     expect(body).toContain('<h2 id="links">Links</h2>');
     expect(body).toContain("<legend>Link 1: Give by card</legend>");
     expect(body).toContain("<legend>Add a link</legend>");
@@ -403,7 +403,7 @@ describe("editing links", () => {
   });
 
   it("adds a resume link and it appears under Help me find work", async () => {
-    await req("/demo/edit", {
+    await req("/demo/about", {
       form: await formFor({
         "link:new:kind": "resume",
         "link:new:label": "My resume",
@@ -425,22 +425,22 @@ describe("editing links", () => {
   });
 
   it("edits, reorders and removes links", async () => {
-    await req("/demo/edit", { form: await formFor({ "link:demo-l2:label": "Venmo @sam" }) });
+    await req("/demo/about", { form: await formFor({ "link:demo-l2:label": "Venmo @sam" }) });
     expect((await links()).find((l) => l.id === "demo-l2")?.label).toBe("Venmo @sam");
 
-    const moved = await req("/demo/edit", {
+    const moved = await req("/demo/about", {
       form: [...(await formFor()), ["op", "link-up:demo-l2"]],
     });
-    expect(moved.headers.get("Location")).toBe("/demo/edit");
+    expect(moved.headers.get("Location")).toBe("/demo/about");
     expect((await links()).slice(0, 2).map((l) => l.id)).toEqual(["demo-l2", "demo-l1"]);
 
-    await req("/demo/edit", { form: await formFor({ "link:demo-l4:remove": "1" }) });
+    await req("/demo/about", { form: await formFor({ "link:demo-l4:remove": "1" }) });
     expect((await links()).map((l) => l.id)).not.toContain("demo-l4");
     expect((await links()).map((l) => l.position)).toEqual([1, 2, 3]);
   });
 
   it("rejects a look-alike Venmo link and keeps what was typed", async () => {
-    const res = await req("/demo/edit", {
+    const res = await req("/demo/about", {
       form: await formFor({ "link:demo-l2:url": "https://venmo.example.com/u/x" }),
     });
     expect(res.status).toBe(400);
@@ -456,7 +456,7 @@ describe("editing links", () => {
     await db
       .prepare("UPDATE profiles SET updated_at = '2026-01-01' WHERE id = 'demo-profile'")
       .run();
-    await req("/demo/edit", { form: await formFor({ "link:demo-l3:label": "Resume (PDF)" }) });
+    await req("/demo/about", { form: await formFor({ "link:demo-l3:label": "Resume (PDF)" }) });
     const p = await db
       .prepare("SELECT updated_at FROM profiles WHERE id = 'demo-profile'")
       .first<{ updated_at: string }>();
@@ -474,7 +474,7 @@ describe("editing links", () => {
         "INSERT OR IGNORE INTO links (id, profile_id, kind, label, url, position) VALUES ('xl', 'other', 'other', 'Theirs', 'https://example.org', 1)",
       )
       .run();
-    await req("/demo/edit", {
+    await req("/demo/about", {
       form: [
         ...(await formFor()),
         ["link-ids", "xl"],
@@ -491,10 +491,74 @@ describe("editing links", () => {
     const form = (await formFor()).filter(
       ([k, v]) => !(k === "link-ids" && v === "demo-l3") && !k.startsWith("link:demo-l3:"),
     );
-    await req("/demo/edit", { form });
+    await req("/demo/about", { form });
     expect((await links()).find((l) => l.id === "demo-l3")).toMatchObject({
       label: "Resume",
       url: "https://example.org/resume.pdf",
     });
+  });
+});
+
+describe("needs and profile are separate pages", () => {
+  it("the Needs tab has the needs; the Profile tab has the intro and links", async () => {
+    const needsPage = await (await req("/demo/edit")).text();
+    expect(needsPage).toContain("<h1>Your needs</h1>");
+    expect(needsPage).toContain('<h2 id="needs">What helps right now</h2>');
+    expect(needsPage).not.toContain('<h2 id="links">');
+    expect(needsPage).not.toContain('name="intro"');
+    expect(needsPage).toContain('<a href="/demo/edit" aria-current="page">');
+    const about = await (await req("/demo/about")).text();
+    expect(about).toContain("<h1>Your profile</h1>");
+    expect(about).toContain('name="intro"');
+    expect(about).toContain('<h2 id="links">Links</h2>');
+    expect(about).not.toContain('<h2 id="needs">');
+    expect(about).toContain('<a href="/demo/about" aria-current="page">');
+    expect(about).toContain('<a href="/demo/card">Print QR cards</a>');
+  });
+
+  it("each page changes only its own fields, so nothing skips the other page's checks", async () => {
+    // Link and intro fields sent to the Needs page are ignored...
+    const res = await req("/demo/edit", {
+      form: await formFor({
+        "link:demo-l2:url": "https://venmo.example.com/u/x",
+        intro: "Changed from the wrong page",
+        "need:demo-n1:label": "Housing (updated)",
+      }),
+    });
+    expect(res.headers.get("Location")).toBe("/demo/edit?saved=1");
+    expect((await links()).find((l) => l.id === "demo-l2")?.url).toBe(
+      "https://venmo.com/u/example",
+    );
+    const p = await db
+      .prepare("SELECT intro FROM profiles WHERE id = 'demo-profile'")
+      .first<{ intro: string }>();
+    expect(p?.intro).not.toBe("Changed from the wrong page");
+    expect((await needs()).find((n) => n.id === "demo-n1")?.label).toBe("Housing (updated)");
+
+    // ...and need fields sent to the Profile page are ignored.
+    await req("/demo/about", {
+      form: await formFor({ "need:demo-n1:label": "Sneaky", "need:demo-n2:remove": "1" }),
+    });
+    expect((await needs()).find((n) => n.id === "demo-n1")?.label).toBe("Housing (updated)");
+    expect((await needs()).map((n) => n.id)).toContain("demo-n2");
+    await db
+      .prepare("UPDATE needs SET label = 'Housing that takes dogs' WHERE id = 'demo-n1'")
+      .run();
+  });
+
+  it("a saved warning on one page doesn't block saving the other", async () => {
+    await db.prepare("UPDATE needs SET note = 'Free after 7pm' WHERE id = 'demo-n4'").run();
+    const res = await req("/demo/about", { form: await formFor({ "cant-use": "Clothes" }) });
+    expect(res.headers.get("Location")).toBe("/demo/about?saved=1");
+    await db.prepare("UPDATE needs SET note = NULL WHERE id = 'demo-n4'").run();
+  });
+
+  it("members are sent to the team page; signed-out people to sign-in", async () => {
+    await db.prepare("UPDATE sessions SET member_id = 'm-x'").run();
+    expect((await req("/demo/about")).headers.get("Location")).toBe("/demo/team");
+    expect((await req("/demo/home")).headers.get("Location")).toBe("/demo/team");
+    await db.prepare("DELETE FROM sessions").run();
+    expect((await req("/demo/about")).headers.get("Location")).toBe("/demo/signin");
+    expect((await req("/demo/home")).headers.get("Location")).toBe("/demo/signin");
   });
 });

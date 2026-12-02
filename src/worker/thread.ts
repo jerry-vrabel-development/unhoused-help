@@ -146,6 +146,9 @@ export function renderTeamPage(opts: {
   gifts?: RawHtml | null;
   /** The owner's "Send a thank-you card" box. */
   sendCard?: RawHtml | null;
+  /** The owner's member list: approve, decline, remove. */
+  manage?: RawHtml | null;
+  nav?: RawHtml | null;
 }): string {
   const { profile, viewer, draft } = opts;
   const slug = profile.slug;
@@ -230,6 +233,7 @@ ${viewer.kind === "owner" ? html`<p><a href="${`/${slug}/edit#team`}">Approve or
 <p class="meta">Signed in as ${viewer.kind === "owner" ? html`${ownerName} (page owner)` : viewer.name}. ${audience}</p>
 ${opts.notice === null || opts.notice === undefined ? null : html`<p class="notice" role="status">${opts.notice}</p>`}
 ${opts.gifts ?? null}
+${opts.manage ?? null}
 ${updates}
 ${opts.needs ?? null}
 ${opts.sendCard ?? null}
@@ -240,6 +244,7 @@ ${who}
 ${settings}
 <p><a href="${`/${slug}`}">Back to the page</a>${viewer.kind === "owner" ? html` · <a href="${`/${slug}/edit`}">Edit the page</a>` : null}</p>
 <form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+    opts.nav ?? null,
   );
 }
 

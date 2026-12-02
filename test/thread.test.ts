@@ -166,9 +166,9 @@ const ids = async () =>
   ).results;
 
 describe("member sign-in", () => {
-  it("approved members get a link and land on the team page; the owner lands on the editor", async () => {
+  it("approved members get a link and land on the team page; the owner lands on Home", async () => {
     expect(await signIn("maria@example.org")).toBe("/demo/team");
-    expect(await signIn("sam@example.org")).toBe("/demo/edit");
+    expect(await signIn("sam@example.org")).toBe("/demo/home");
   });
 
   it("pending members and strangers get no link, but the same answer", async () => {
@@ -344,18 +344,18 @@ describe("the team page", () => {
     await signIn("sam@example.org");
     for (let i = 0; i < 3; i++) {
       expect((await req("/demo/team", { op: `welcome:${LEE}` })).headers.get("Location")).toBe(
-        "/demo/edit?team=welcomed#team",
+        "/demo/team?team=welcomed#team",
       );
     }
     expect(sent.map((m) => m.to)).toEqual(Array(3).fill("lee@example.org"));
     expect((await req("/demo/team", { op: `welcome:${LEE}` })).headers.get("Location")).toBe(
-      "/demo/edit?team=not-sent#team",
+      "/demo/team?team=not-sent#team",
     );
     // Not for pending people.
     expect((await req("/demo/team", { op: `welcome:${PAT}` })).headers.get("Location")).toBe(
-      "/demo/edit#team",
+      "/demo/team#team",
     );
-    expect(await (await req("/demo/edit")).text()).toContain("Send welcome email");
+    expect(await (await req("/demo/team")).text()).toContain("Send welcome email");
   });
 
   it("limits posts per hour", async () => {
