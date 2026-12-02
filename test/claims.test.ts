@@ -209,14 +209,14 @@ describe("claims", () => {
       "<strong>Maria</strong> is on it (support team). Marking this met sends Maria a thank-you card.",
     );
     const res = await saveEditorMarkingMet("demo-n4");
-    expect(res.headers.get("Location")).toBe("/demo/edit?saved=1&team=carded#team");
+    expect(res.headers.get("Location")).toBe("/demo/edit?saved=1&carded=1");
     expect(sent).toHaveLength(0);
     expect(await claims()).toEqual([]);
     expect(await cards()).toEqual([
       { helper_name: "Maria", member_id: MARIA, note: null, opened_at: null },
     ]);
-    expect(await (await req("/demo/edit?saved=1&team=carded")).text()).toContain(
-      "Thank-you card made. It&#39;s waiting for them, sealed, on the team page.",
+    expect(await (await req("/demo/edit?saved=1&carded=1")).text()).toContain(
+      "A thank-you card is waiting, sealed, on the team page for whoever had that need.",
     );
 
     // Saving again doesn't make another.
@@ -407,5 +407,43 @@ describe("claims", () => {
         "INSERT INTO needs (id, profile_id, kind, label, note, position, active, updated_on) VALUES ('demo-n4', 'demo-profile', 'food', 'Food', NULL, 4, 1, '2026-11-20')",
       )
       .run();
+  });
+
+  it("Home shows what's waiting: join requests, claimed needs, and counts", async () => {
+    await signIn("maria@example.org");
+    await claim("demo-n4");
+    await db
+      .prepare(
+        "INSERT INTO members (id, profile_id, email, display_name, status, created_at) VALUES ('m-Pend000000000000', 'demo-profile', 'p@example.org', 'Pend', 'pending', 3)",
+      )
+      .run();
+    await signIn("sam@example.org");
+    const home = await (await req("/demo/home")).text();
+    expect(home).toContain("<h1>Hi Sam</h1>");
+    expect(home).toContain(
+      '<a href="/demo/team#team">1 person wants to join your support team</a>',
+    );
+    expect(home).toContain('<a href="/demo/team#needs-h"><strong>Maria</strong> is on Food</a>');
+    expect(home).toContain("<dt>Open needs</dt><dd>6</dd>");
+    expect(home).toContain("<dt>Team</dt><dd>2</dd>");
+    expect(home).not.toContain("p@example.org");
+    // The tabs: Home is current, and Team shows 2 things waiting (a request and a claim).
+    expect(home).toContain('<a href="/demo/home" aria-current="page">');
+    expect(home).toMatch(/Team<span class="count"><span class="visually-hidden">, <\/span>2</);
+    expect(home).toContain('<a class="skip" href="#content">Skip to content</a>');
+    // Nothing waiting: says so.
+    await db.prepare("DELETE FROM claims").run();
+    await db.prepare("DELETE FROM members WHERE status = 'pending'").run();
+    expect(await (await req("/demo/home")).text()).toContain("<p>Nothing right now.</p>");
+  });
+
+  it("members get their own tabs: Team and the owner's page", async () => {
+    await signIn("maria@example.org");
+    const page = await teamPage();
+    expect(page).toContain('<nav class="tabs" aria-label="Support team pages">');
+    expect(page).toContain('<a href="/demo/team" aria-current="page">');
+    expect(page).toContain("Sam&#39;s page");
+    expect(page).not.toContain('href="/demo/home"');
+    expect(page).not.toContain('id="team"'); // no member management
   });
 });

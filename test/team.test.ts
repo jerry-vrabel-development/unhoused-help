@@ -142,7 +142,7 @@ describe("asking to join", () => {
     expect(m?.id).toMatch(/^m-[A-Za-z0-9_-]{16}$/);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("sam@example.org"); // the demo profile's contact_email
-    expect(sent[0]?.text).toContain("https://unhoused-help.app/demo/edit#team");
+    expect(sent[0]?.text).toContain("https://unhoused-help.app/demo/team#team");
   });
 
   it("asking twice answers the same and doesn't duplicate or re-email", async () => {
@@ -216,18 +216,19 @@ describe("the owner reviews requests", () => {
     return String((await members())[0]?.id);
   }
 
-  it("the editor shows requests with Approve / Decline and the requester's email", async () => {
+  it("the Team tab shows requests with Approve / Decline and the requester's email", async () => {
     await pendingId();
     await signInOwner();
-    const body = await (await req("/demo/edit")).text();
+    const body = await (await req("/demo/team")).text();
     expect(body).toContain("1 person wants to join.");
     expect(body).toContain("<strong>Maria</strong> &lt;maria@example.org&gt;");
     expect(body).toContain('<p class="quote">I can bring dog food on Saturdays.</p>');
     expect(body).toMatch(/aria-label="Approve Maria">Approve</);
-    // The team forms sit outside the main editor form (no nested forms).
-    expect(body.indexOf('id="team"')).toBeLessThan(
-      body.indexOf('<form method="post" action="/demo/edit"'),
-    );
+    // Requests come first on the Team tab, and the tab shows a count.
+    expect(body.indexOf('id="team"')).toBeLessThan(body.indexOf('id="updates-h"'));
+    expect(body).toMatch(/Team<span class="count"><span class="visually-hidden">, <\/span>1</);
+    // The Needs page no longer has them.
+    expect(await (await req("/demo/edit")).text()).not.toContain('id="team"');
   });
 
   it("approve makes them active; remove deletes them and their sessions", async () => {
@@ -235,14 +236,14 @@ describe("the owner reviews requests", () => {
     await signInOwner();
     const res = await req("/demo/team", { op: `approve:${id}` });
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/demo/edit?team=welcomed#team");
+    expect(res.headers.get("Location")).toBe("/demo/team?team=welcomed#team");
     expect((await members())[0]).toMatchObject({ status: "active" });
     // Approving sends the new member a welcome note pointing at the team page.
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("maria@example.org");
     expect(sent[0]?.text).toContain("https://unhoused-help.app/demo/team");
-    expect(await (await req("/demo/edit?team=welcomed")).text()).toContain("Welcome email sent.");
-    expect(await (await req("/demo/edit")).text()).toContain("On the team (1)");
+    expect(await (await req("/demo/team?team=welcomed")).text()).toContain("Welcome email sent.");
+    expect(await (await req("/demo/team")).text()).toContain("On the team (1)");
 
     await db
       .prepare(

@@ -181,20 +181,20 @@ describe("using the link", () => {
     expect(res.status).toBe(303);
   });
 
-  it("signs in once, sets a secure cookie and opens the editor", async () => {
+  it("signs in once, sets a secure cookie and opens Home", async () => {
     await post("/demo/signin", { email: OWNER });
     const token = linkToken();
     const res = await post("/demo/signin", { token });
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/demo/edit");
+    expect(res.headers.get("Location")).toBe("/demo/home");
     expect(res.headers.get("Set-Cookie")).toMatch(
       new RegExp(
         `^${SESSION_COOKIE}=[A-Za-z0-9_-]{43}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax$`,
       ),
     );
-    const edit = await get("/demo/edit", { Cookie: cookieFrom(res) });
-    expect(edit.status).toBe(200);
-    expect(await edit.text()).toContain("<h1>Edit your page</h1>");
+    const home = await get("/demo/home", { Cookie: cookieFrom(res) });
+    expect(home.status).toBe(200);
+    expect(await home.text()).toContain("<h1>Hi Sam</h1>");
 
     const again = await post("/demo/signin", { token });
     expect(again.status).toBe(400);

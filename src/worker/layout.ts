@@ -15,6 +15,22 @@ a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .notice { border-left: 4px solid var(--fg); padding: .5rem 0 .5rem 1rem; margin: 0 0 1rem; }
 .notice h2 { font-size: 1.125rem; margin: 0 0 .5rem; }
+nav.tabs { border-bottom: 2px solid var(--fg); }
+nav.tabs ul { list-style: none; display: flex; flex-wrap: wrap; max-width: 32rem; margin: 0 auto; padding: 0 .5rem; }
+nav.tabs li { flex: 1 1 auto; }
+nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.25rem; padding: .375rem .25rem; text-decoration: none; font-weight: 600; font-size: .9375rem; color: var(--link); border-bottom: 4px solid transparent; }
+nav.tabs a .icon { font-size: 1.25rem; line-height: 1; }
+nav.tabs a[aria-current=page] { color: var(--fg); font-weight: 800; border-bottom-color: var(--fg); text-decoration: underline; text-underline-offset: .2em; }
+nav.tabs .count { display: inline-block; min-width: 1.4em; margin-left: .2em; padding: 0 .3em; border: 2px solid currentColor; border-radius: 1em; font-size: .8125rem; line-height: 1.3; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { position: static; display: block; padding: .75rem 1rem; }
+ul.todo { list-style: none; padding: 0; }
+ul.todo li { border: 2px solid var(--fg); border-radius: .5rem; padding: .75rem 1rem; margin: 0 0 .75rem; }
+ul.todo a { font-weight: 700; }
+dl.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0 0 1.5rem; }
+dl.stats div { border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; text-align: center; }
+dl.stats dt { font-size: .875rem; }
+dl.stats dd { margin: 0; font-size: 1.5rem; font-weight: 800; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 fieldset.need { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem 1rem 1rem; margin: 0 0 1rem; }
 legend { font-weight: 700; padding: 0 .25rem; }
@@ -63,7 +79,8 @@ form.sealed .for { display: block; font-size: .9375rem; font-weight: 400; margin
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */
-export function page(title: string, body: RawHtml): string {
+/** A page. `nav` (the signed-in tabs) goes above the content, never pinned over it. */
+export function page(title: string, body: RawHtml, nav: RawHtml | null = null): string {
   return toString(html`<!doctype html>
 <html lang="en">
 <head>
@@ -73,6 +90,6 @@ export function page(title: string, body: RawHtml): string {
 <meta name="robots" content="noindex">
 <style>${raw(STYLES)}</style>
 </head>
-<body><main>${body}</main></body>
+<body>${nav === null ? null : html`<a class="skip" href="#content">Skip to content</a>${nav}`}<main id="content">${body}</main></body>
 </html>`);
 }

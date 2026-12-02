@@ -44,6 +44,8 @@ import {
   setEmailUpdates,
 } from "./thread.js";
 import { THREAD_LIMITS, ownerFirstName } from "../core/thread.js";
+import { loadHome, renderHome, teamWaiting } from "./home.js";
+import { type OwnerTab, memberNav, ownerNav } from "./nav.js";
 import {
   claimNeed,
   loadActiveMembers,
@@ -75,6 +77,8 @@ import {
   linkInputsFromStored,
   loadEditor,
   parseEditorForm,
+  type EditorSection,
+  issueSection,
   renderEditor,
   saveEditor,
 } from "./editor.js";
@@ -154,7 +158,17 @@ const HOME_HTML = `<!doctype html>
 </html>`;
 
 type Page =
-  "profile" | "card" | "qr.svg" | "signin" | "signout" | "edit" | "join" | "team" | "thanks";
+  | "profile"
+  | "card"
+  | "qr.svg"
+  | "signin"
+  | "signout"
+  | "home"
+  | "edit"
+  | "about"
+  | "join"
+  | "team"
+  | "thanks";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -162,7 +176,9 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "qr.svg",
   "signin",
   "signout",
+  "home",
   "edit",
+  "about",
   "join",
   "team",
   "thanks",
@@ -171,6 +187,7 @@ const POST_PAGES: ReadonlySet<Page> = new Set([
   "signin",
   "signout",
   "edit",
+  "about",
   "join",
   "team",
   "thanks",
@@ -265,7 +282,7 @@ async function handleSignIn(
     const result = await consumeToken({ db: env.DB, owner, rawToken: form.get("token"), ip, now });
     if (result.kind === "ok") {
       // The owner edits the page; members go to the team page.
-      const to = result.memberId === null ? "edit" : "team";
+      const to = result.memberId === null ? "home" : "team";
       return redirect(`/${slug}/${to}`, 303, { "Set-Cookie": result.cookie });
     }
     if (result.kind === "limited") return signInForm(slug, TOO_MANY, 429);
@@ -315,21 +332,17 @@ async function ownerBoxes(
   env: Env,
   data: { profileId: string; slug: string; stored: readonly { id: string; label: string }[] },
   thanks: {
-    teamNotice?: string | null;
     justSent?: boolean;
     values?: { name: string; email: string; needId: string; note: string; markDone: boolean };
     errors?: ThanksErrors;
   },
 ) {
-  const { teamNotice = null, ...rest } = thanks;
-  const team = renderTeamSection(data.slug, await loadMembers(env.DB, data.profileId), teamNotice);
-  const box = renderThanksSection({
+  return renderThanksSection({
     slug: data.slug,
     needs: data.stored.map((n) => ({ id: n.id, label: n.label })),
     sent: await loadSentCards(env.DB, data.profileId),
-    ...rest,
+    ...thanks,
   });
-  return html`${team}${box}`;
 }
 
 async function handleThanks(
@@ -393,31 +406,65 @@ async function handleThanks(
   );
 }
 
+/** The owner's tabs, with the count of things waiting on the Team tab. */
+async function ownerTabs(env: Env, profileId: string, slug: string, current: OwnerTab) {
+  const data = await loadHome(env.DB, profileId);
+  return ownerNav(slug, current, data === null ? 0 : teamWaiting(data));
+}
+
+async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Response> {
+  const data = await loadHome(env.DB, owner.id);
+  if (data === null) return notFound();
+  return respond(
+    renderHome({
+      slug: owner.slug,
+      data,
+      pageUrl: publicUrl(url, owner.slug),
+      nav: ownerNav(owner.slug, "home", teamWaiting(data)),
+    }),
+    200,
+    HTML,
+  );
+}
+
+/** The Needs tab (/edit) and the Profile tab (/about): one handler, each page with its own fields. */
 async function handleEdit(
   request: Request,
   env: Env,
   url: URL,
   slug: string,
   now: number,
+  section: EditorSection,
 ): Promise<Response> {
   const data = await loadEditor(env.DB, slug);
   if (data === null) return notFound();
+  const path = section === "needs" ? "edit" : "about";
+  const nav = await ownerTabs(env, data.profileId, data.slug, section);
 
   if (request.method !== "POST") {
     return respond(
       renderEditor({
         slug: data.slug,
         displayName: data.displayName,
+        section,
         profile: data.profile,
         needs: inputsFromStored(data.stored),
         links: linkInputsFromStored(data.storedLinks),
         claims: await loadClaimNames(env.DB, data.profileId),
-        team: await ownerBoxes(env, data, {
-          justSent: url.searchParams.get("thanked") === "1",
-          teamNotice: TEAM_NOTICES[url.searchParams.get("team") ?? ""] ?? null,
-        }),
+        ...(section === "needs"
+          ? {
+              team: await ownerBoxes(env, data, {
+                justSent: url.searchParams.get("thanked") === "1",
+              }),
+            }
+          : {}),
         issues: [],
         saved: url.searchParams.get("saved") === "1",
+        notice:
+          url.searchParams.get("carded") === "1"
+            ? "A thank-you card is waiting, sealed, on the team page for whoever had that need."
+            : null,
+        nav,
       }),
       200,
       HTML,
@@ -426,9 +473,19 @@ async function handleEdit(
 
   const form = await request.formData();
   const parsed = parseEditorForm(form, data.stored, data.storedLinks);
-  const needs = applyMove(parsed.needs, parsed.op);
-  const links = applyMove(parsed.links, parsed.op, "link-");
-  const issues = [...checkEditor(parsed.profile, needs), ...checkLinks(links)];
+  // Each page changes only its own section. Anything else in the form is ignored and the
+  // stored values are kept, so nothing skips the checks for the page it belongs to.
+  const profile = section === "needs" ? data.profile : parsed.profile;
+  const needs =
+    section === "needs" ? applyMove(parsed.needs, parsed.op) : inputsFromStored(data.stored);
+  const links =
+    section === "about"
+      ? applyMove(parsed.links, parsed.op, "link-")
+      : linkInputsFromStored(data.storedLinks);
+  // Only this page's fields are checked: the rest was already saved (and confirmed) as it is.
+  const issues = [...checkEditor(profile, needs), ...checkLinks(links)].filter(
+    (i) => issueSection(i.field) === section,
+  );
   const hasErrors = issues.some((i) => i.level === "error");
   const warningsOk = warningKey(issues) === "" || warningKey(issues) === parsed.confirmKey;
   if (hasErrors || !warningsOk) {
@@ -436,32 +493,27 @@ async function handleEdit(
       renderEditor({
         slug: data.slug,
         displayName: data.displayName,
-        profile: parsed.profile,
+        section,
+        profile,
         needs,
         links,
         claims: await loadClaimNames(env.DB, data.profileId),
-        team: await ownerBoxes(env, data, {}),
+        ...(section === "needs" ? { team: await ownerBoxes(env, data, {}) } : {}),
         issues,
         saved: false,
+        nav,
       }),
       400,
       HTML,
     );
   }
-  await saveEditor(
-    env.DB,
-    data,
-    parsed.profile,
-    needs,
-    todayIn(DEFAULT_TIME_ZONE, new Date(now)),
-    links,
-  );
+  await saveEditor(env.DB, data, profile, needs, todayIn(DEFAULT_TIME_ZONE, new Date(now)), links);
   // A claimed need that is now met earns its claimer a thank-you card, waiting in the app.
   const thanked = await thankClaimers({ db: env.DB, profileId: data.profileId, now, roll });
   // Moves keep you near what you were doing; a save shows the confirmation at the top.
   const isMove = /^(link-)?(up|down):/.test(parsed.op);
-  if (thanked.length > 0) return redirect(`/${data.slug}/edit?saved=1&team=carded#team`);
-  return redirect(`/${data.slug}/edit${isMove ? "" : "?saved=1"}`);
+  if (thanked.length > 0) return redirect(`/${data.slug}/${path}?saved=1&carded=1`);
+  return redirect(`/${data.slug}/${path}${isMove ? "" : "?saved=1"}`);
 }
 
 /** A random number in [0, 1) for drawing cards. */
@@ -483,7 +535,7 @@ async function handleMemberOp(
   now: number,
 ): Promise<Response> {
   const result = await applyTeamAction(env.DB, owner.id, op, now);
-  if (result.welcome === null) return redirect(`/${owner.slug}/edit#team`);
+  if (result.welcome === null) return redirect(`/${owner.slug}/team#team`);
   const profile = await env.DB.prepare("SELECT display_name FROM profiles WHERE id = ?")
     .bind(owner.id)
     .first<{ display_name: string }>();
@@ -497,7 +549,7 @@ async function handleMemberOp(
     send: mailer(env),
     now,
   });
-  return redirect(`/${owner.slug}/edit?team=${ok ? "welcomed" : "not-sent"}#team`);
+  return redirect(`/${owner.slug}/team?team=${ok ? "welcomed" : "not-sent"}#team`);
 }
 
 const POST_NOTICES: Readonly<Record<string, string>> = {
@@ -565,6 +617,18 @@ async function handleTeam(
                 revealedId: extra.revealedId ?? null,
                 timeZone: DEFAULT_TIME_ZONE,
               })
+            : null,
+        nav:
+          viewer.kind === "owner"
+            ? await ownerTabs(env, owner.id, owner.slug, "team")
+            : memberNav(owner.slug, ownerFirstName(profile.displayName), "team"),
+        manage:
+          viewer.kind === "owner"
+            ? renderTeamSection(
+                owner.slug,
+                await loadMembers(env.DB, owner.id),
+                TEAM_NOTICES[url.searchParams.get("team") ?? ""] ?? null,
+              )
             : null,
         sendCard:
           viewer.kind === "owner"
@@ -701,7 +765,7 @@ async function handleJoin(
     },
     form,
     ip: clientIp(request),
-    reviewUrl: `${publicUrl(url, profile.slug)}/edit#team`,
+    reviewUrl: `${publicUrl(url, profile.slug)}/team#team`,
     send: mailer(env),
     now,
   });
@@ -783,7 +847,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (
     route.page === "signin" ||
     route.page === "signout" ||
+    route.page === "home" ||
     route.page === "edit" ||
+    route.page === "about" ||
     route.page === "team" ||
     route.page === "thanks"
   ) {
@@ -818,7 +884,15 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     // Only the owner edits the page. Members go to the team page.
     if (session.memberId !== null) return redirect(`/${owner.slug}/team`);
     if (route.page === "thanks") return handleThanks(request, env, url, owner.slug, now);
-    return handleEdit(request, env, url, owner.slug, now);
+    if (route.page === "home") return handleHome(env, url, owner);
+    return handleEdit(
+      request,
+      env,
+      url,
+      owner.slug,
+      now,
+      route.page === "about" ? "about" : "needs",
+    );
   }
 
   const view = await loadProfile(env.DB, route.slug);

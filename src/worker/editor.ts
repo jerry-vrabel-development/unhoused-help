@@ -498,19 +498,36 @@ ${
 </fieldset>`;
 }
 
+export type EditorSection = "needs" | "about";
+
+/** Which page an editor issue belongs on. */
+export function issueSection(field: string): EditorSection {
+  return field.startsWith("need") ? "needs" : "about";
+}
+
+/**
+ * The owner's editing pages. "needs" (the Needs tab, /:slug/edit) has the needs;
+ * "about" (the Profile tab, /:slug/about) has the intro, the can't-take line and
+ * the links. Each form only carries its own fields; the server keeps the rest.
+ */
 export function renderEditor(opts: {
   slug: string;
   displayName: string;
+  section?: EditorSection;
   profile: ProfileInput;
   needs: readonly NeedInput[];
   links?: readonly LinkInput[];
+  /** Extra boxes after the form (the Needs page's "Say thank you"). */
   team?: RawHtml;
   /** need id → name of the support team member who claimed it. */
   claims?: ReadonlyMap<string, string>;
   issues: readonly FieldIssue[];
   saved: boolean;
+  notice?: string | null;
+  nav?: RawHtml | null;
 }): string {
   const { slug, profile, needs, issues } = opts;
+  const section = opts.section ?? "needs";
   const errors = issues.filter((i) => i.level === "error");
   const warnings = issues.filter((i) => i.level === "warning");
   const existing = needs.filter((n) => n.id !== null);
@@ -523,11 +540,13 @@ export function renderEditor(opts: {
     url: "",
     remove: false,
   };
+  const action = section === "needs" ? `/${slug}/edit` : `/${slug}/about`;
+  const title = section === "needs" ? "Your needs" : "Your profile";
 
   const summary =
     issues.length === 0
       ? opts.saved
-        ? html`<p class="notice" role="status">Saved. Your page shows the changes within about a minute.</p>`
+        ? html`<p class="notice" role="status">Saved. Your page shows the changes within about a minute.${opts.notice === null || opts.notice === undefined ? null : html` ${opts.notice}`}</p>`
         : null
       : html`<div class="notice" role="alert" tabindex="-1" id="problems">
 <h2>${errors.length > 0 ? "Not saved yet: please fix these" : "Please check before saving"}</h2>
@@ -537,31 +556,36 @@ ${
     ? html`<p>These can tell people where or when to find you. If that's what you mean, save anyway.</p>`
     : null
 }</div>`;
+  const saveLabel = errors.length === 0 && warnings.length > 0 ? "Save anyway" : "Save";
 
-  return page(
-    "Edit your page",
-    html`<h1>Edit your page</h1>
-<p><a href="${`/${slug}`}">View /${slug}</a></p>
-${summary}
-${opts.team ?? null}
-<form method="post" action="${`/${slug}/edit`}" novalidate>
-<button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
-<h2 id="needs">What helps right now</h2>
+  const needsForm = html`<h2 id="needs">What helps right now</h2>
 <p class="meta">Most needed first. Only needs you change get today's date.</p>
 ${existing.map((n, i) => needFieldset(n, i, existing.length, issues, n.id === null ? undefined : opts.claims?.get(n.id)))}
-${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false, done: false }, existing.length, existing.length + 1, issues, undefined)}
-<button type="submit" name="op" value="save" class="primary">Save</button>
+${needFieldset(needs.find((n) => n.id === null) ?? { id: null, kind: "", label: "", note: "", active: true, actionLabel: "", actionUrl: "", remove: false, done: false }, existing.length, existing.length + 1, issues, undefined)}`;
+
+  const aboutForm = html`<h2 id="about">About you</h2>
+${control(issues, "intro", "Intro", (a) => html`<textarea ${a} name="intro" rows="5">${profile.intro}</textarea>`)}
+${control(issues, "cant-use", "What I can't take right now (optional)", (a) => html`<textarea ${a} name="cant-use" rows="3">${profile.cantUse}</textarea>`)}
+<button type="submit" name="op" value="save" class="primary">${saveLabel}</button>
 <h2 id="links">Links</h2>
 <p class="meta">Venmo, Stripe, GoFundMe and Cash App show under Give; resume and portfolio under Help me find work. Payment links must be the real site.</p>
 ${existingLinks.map((l, i) => linkFieldset(l, i, existingLinks.length, issues))}
-${linkFieldset(newLink, existingLinks.length, existingLinks.length + 1, issues)}
-<button type="submit" name="op" value="save" class="primary">Save</button>
-<h2>About you</h2>
-${control(issues, "intro", "Intro", (a) => html`<textarea ${a} name="intro" rows="5">${profile.intro}</textarea>`)}
-${control(issues, "cant-use", "What I can't take right now (optional)", (a) => html`<textarea ${a} name="cant-use" rows="3">${profile.cantUse}</textarea>`)}
+${linkFieldset(newLink, existingLinks.length, existingLinks.length + 1, issues)}`;
+
+  return page(
+    title,
+    html`<h1>${title}</h1>
+<p><a href="${`/${slug}`}">View your page (/${slug})</a>${section === "about" ? html` · <a href="${`/${slug}/card`}">Print QR cards</a>` : null}</p>
+${summary}
+<form method="post" action="${action}" novalidate>
+<button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
+<input type="hidden" name="section" value="${section}">
+${section === "needs" ? needsForm : aboutForm}
 ${errors.length === 0 && warnings.length > 0 ? html`<input type="hidden" name="confirm" value="${warningKey(issues)}">` : null}
-<button type="submit" name="op" value="save" class="primary">${errors.length === 0 && warnings.length > 0 ? "Save anyway" : "Save"}</button>
+<button type="submit" name="op" value="save" class="primary">${saveLabel}</button>
 </form>
+${opts.team ?? null}
 <form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button></form>`,
+    opts.nav ?? null,
   );
 }

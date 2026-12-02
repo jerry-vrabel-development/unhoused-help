@@ -76,15 +76,31 @@ page never reveals whether an email belongs to the profile.
 Email goes out through Cloudflare Email Service from `no-reply@unhoused-help.app`. In local dev,
 Wrangler writes outgoing email to `.wrangler/tmp/email/` and prints the path.
 
+## Signed-in pages
+
+After sign-in the owner lands on **Home**. A row of tabs sits at the top of every signed-in page
+(not pinned to the screen, so it can never cover a focused field when the keyboard opens or text
+is zoomed, WCAG 2.2 "Focus Not Obscured"). The current tab is marked with `aria-current` and by
+weight, underline and a bar, never color alone. The Team tab shows a count of things waiting.
+
+- **Home** (`/<name>/home`): what's waiting (join requests, needs someone's on), counts, and links
+  to the public page and QR cards.
+- **Needs** (`/<name>/edit`): the needs, plus "Say thank you" by email for helpers outside the team.
+- **Team** (`/<name>/team`): approve and remove members, updates, claims, cards, the thread.
+- **Profile** (`/<name>/about`): intro, the can't-take line, and links.
+
+Members get two tabs: Team, and the owner's public page.
+
 ## Editor
 
-`/<name>/edit` is one plain HTML form (no JavaScript): reorder with Move up / Move down buttons
-(not drag-only), show or hide, add, remove, and edit each need and its optional button, and the
-same for links (payment links must be the real site). Every
-button saves the whole form, so nothing typed is lost. The same safety checks as the public page
-run on save: phone numbers block it; addresses, times and routines need **Save anyway**, which only
-approves the exact warnings shown. Only needs whose content changed get a new "Updated" date, in
-the person's local time.
+The Needs and Profile tabs are plain HTML forms (no JavaScript): reorder with Move up / Move down
+buttons (not drag-only), show or hide, add, remove, and edit each need and its optional button,
+and the same for links (payment links must be the real site). Every button saves the whole form,
+so nothing typed is lost. Each page changes only its own fields: anything else in the form is
+ignored and the stored values are kept, so nothing can skip the checks of the page it belongs to.
+The same safety checks as the public page run on save: phone numbers block it; addresses, times
+and routines need **Save anyway**, which only approves the exact warnings shown. Only needs whose
+content changed get a new "Updated" date, in the person's local time.
 
 ## Support team
 
