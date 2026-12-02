@@ -101,6 +101,40 @@ describe("the starting list (migration 0011)", () => {
   });
 });
 
+describe("mental health and crisis (migration 0016)", () => {
+  it("rebuilt the table keeping every earlier entry, and still refuses unknown kinds", async () => {
+    const ids = (await db.prepare("SELECT id FROM resources").all<{ id: string }>()).results.map(
+      (r) => r.id,
+    );
+    for (const id of ["r-311", "r-warming", "r-nshss", "r-dropin"]) expect(ids).toContain(id);
+    for (const id of ["r-988", "r-vcl", "r-nami", "r-warmline", "r-cdph-north", "r-trilogy"]) {
+      expect(ids).toContain(id);
+    }
+    await expect(
+      db
+        .prepare(
+          "INSERT INTO resources (id, category, name, description, url, source_url, checked_on, position) VALUES ('r-bad', 'casino', 'x', 'x', 'https://example.org', 'https://example.org', '2026-12-02', 1)",
+        )
+        .run(),
+    ).rejects.toThrow(/CHECK/);
+    const index = await db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'resources_order'")
+      .first();
+    expect(index).not.toBeNull();
+  });
+
+  it("comes first on the page, with 988 as a one-tap call", async () => {
+    const page = await (await req("/demo/resources")).text();
+    expect(page).toContain('<h2 id="mental_health">Mental health and crisis</h2>');
+    expect(page.indexOf('id="mental_health"')).toBeLessThan(page.indexOf('id="shelter"'));
+    expect(page).toContain(
+      '<a href="tel:988">Call 988<span class="visually-hidden">: 988 Suicide &amp; Crisis Lifeline</span></a>',
+    );
+    expect(page).toContain('href="tel:+18336264244"');
+    expect(page).toContain("text 838255");
+  });
+});
+
 describe("the Local help page", () => {
   it("is public, grouped by kind of help, with call links and sources", async () => {
     const res = await req("/demo/resources");

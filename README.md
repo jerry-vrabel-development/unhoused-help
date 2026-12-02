@@ -145,6 +145,8 @@ VA's homeless veterans line), shown as tap-to-call links. No hours are listed, b
 the page says to call or check first. Rows with a non-https link, an unknown category or a phone
 number that isn't one are never shown. Signed in, the page shows your tabs and isn't cached.
 
+The first group is **Mental health and crisis** (migration 0016): 988, the Veterans Crisis Line, the NAMI Chicago Helpline, the Illinois Peer Support Warm Line, the City's free North River Mental Health Center and Trilogy in Rogers Park. Because the category list is a CHECK constraint, that migration rebuilds the table and copies every earlier entry across.
+
 ## Avatar
 
 On the Profile tab, the owner can build an avatar for the public page: a symbol (dog, paw print,
