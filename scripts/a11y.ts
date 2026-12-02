@@ -149,6 +149,9 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   await grab("owner team", "/demo/team");
   await grab("owner team, warning", "/demo/team", { op: "post", body: "Meet at 7pm" });
   await grab("owner messages", "/demo/messages");
+  await grab("your data", "/demo/data");
+  await grab("your data, wrong confirmation", "/demo/data", { op: "delete", confirm: "nope" });
+  await grab("privacy", "/privacy");
   await grab("owner conversation", `/demo/messages?with=${MARIA}`);
   await req("/demo/team", { op: "met:demo-n4" });
   await req("/demo/thanks", {

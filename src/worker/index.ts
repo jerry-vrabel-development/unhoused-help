@@ -50,6 +50,8 @@ import { loadResources, renderResources } from "./resources.js";
 import { loadAvatar, renderAvatarPicker, saveAvatar } from "./avatar.js";
 import { iconBytes, manifest } from "./install.js";
 import { cleanup } from "./cleanup.js";
+import { renderPrivacyPage } from "./privacy.js";
+import { DELETED_HTML, deleteProfile, exportData, renderYourData } from "./yourdata.js";
 import { loadPhoto, photoNotice, renderPhotoBox, savePhoto, servePhoto } from "./photo.js";
 import { PHOTO_LIMITS } from "../core/photo.js";
 import {
@@ -201,6 +203,7 @@ type Page =
   | "messages"
   | "unsubscribe"
   | "photo"
+  | "data"
   | "manifest.webmanifest"
   | "icon-180.png"
   | "icon-192.png"
@@ -222,12 +225,14 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "messages",
   "unsubscribe",
   "photo",
+  "data",
   "manifest.webmanifest",
   "icon-180.png",
   "icon-192.png",
   "icon-512.png",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
+  "data",
   "messages",
   "unsubscribe",
   "signin",
@@ -280,7 +285,7 @@ ${message === null ? null : html`<p class="notice" role="status">${message}</p>`
 <input id="email" name="email" type="email" autocomplete="email" required>
 <button type="submit">Email me a sign-in link</button>
 </form>
-<p class="meta">For the owner of this page and approved support team members. You'll get a link that works once and expires in 15 minutes.</p>
+<p class="meta">For the owner of this page and approved support team members. You'll get a link that works once and expires in 15 minutes. <a href="/privacy">Privacy</a>.</p>
 <p><a href="${`/${slug}`}">Back to the page</a></p>`,
     ),
     status,
@@ -673,6 +678,52 @@ async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Resp
     200,
     HTML,
   );
+}
+
+/** Your data (/data): download everything, or delete the page. Owner only. */
+async function handleYourData(
+  request: Request,
+  env: Env,
+  owner: ProfileOwner,
+  now: number,
+): Promise<Response> {
+  const nav = await ownerTabs(env, owner.id, owner.slug, "home");
+  if (request.method !== "POST") {
+    return respond(renderYourData({ slug: owner.slug, nav, error: null }), 200, HTML);
+  }
+  const form = await request.formData();
+  const op = form.get("op");
+  if (op === "download") {
+    const data = await exportData(env.DB, owner.id, now);
+    const day = new Date(now).toISOString().slice(0, 10);
+    return new Response(JSON.stringify(data, null, 2), {
+      headers: {
+        ...SECURITY_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="unhoused-help-${owner.slug}-${day}.json"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (op === "delete") {
+    const typed = form.get("confirm");
+    if (typeof typed !== "string" || typed.trim().toLowerCase() !== owner.slug) {
+      return respond(
+        renderYourData({
+          slug: owner.slug,
+          nav,
+          error: `That didn't match. Type ${owner.slug} exactly to delete your page.`,
+        }),
+        400,
+        HTML,
+      );
+    }
+    await deleteProfile(env.DB, env.PHOTOS, owner.id);
+    return respond(DELETED_HTML, 200, HTML, "no-store", {
+      "Set-Cookie": clearedSessionCookie(),
+    });
+  }
+  return redirect(`/${owner.slug}/data`);
 }
 
 /** The Needs tab (/edit) and the Profile tab (/about): one handler, each page with its own fields. */
@@ -1144,6 +1195,11 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const isRead = request.method === "GET" || request.method === "HEAD";
 
+  if (url.pathname === "/privacy") {
+    if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+    return respond(renderPrivacyPage(), 200, HTML, PUBLIC_CACHE);
+  }
+
   if (url.pathname === "/" || url.pathname === "/health") {
     if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
     return url.pathname === "/"
@@ -1199,7 +1255,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     route.page === "about" ||
     route.page === "team" ||
     route.page === "messages" ||
-    route.page === "thanks"
+    route.page === "thanks" ||
+    route.page === "data"
   ) {
     const owner = await loadOwner(env.DB, route.slug);
     if (owner === null) return notFound();
@@ -1241,6 +1298,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     if (session.memberId !== null) return redirect(`/${owner.slug}/team`);
     if (route.page === "thanks") return handleThanks(request, env, url, owner.slug, now);
     if (route.page === "home") return handleHome(env, url, owner);
+    if (route.page === "data") return handleYourData(request, env, owner, now);
     return handleEdit(
       request,
       env,

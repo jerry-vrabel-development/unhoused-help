@@ -117,6 +117,8 @@ ${installBox()}
 <li><a href="${`/${slug}/card`}">Print QR cards</a></li>
 <li><a href="${`/${slug}/edit`}">Update your needs</a></li>
 <li><a href="${`/${slug}/about`}">Edit your intro and links</a></li>
+<li><a href="${`/${slug}/data`}">Your data: download or delete your page</a></li>
+<li><a href="/privacy">Privacy: what's stored and who sees it</a></li>
 </ul>
 </section>
 <form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button> <button type="submit" name="all" value="1">Sign out on all devices</button></form>`,

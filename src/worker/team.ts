@@ -82,6 +82,7 @@ export function renderJoinPage(opts: {
 <li>Your email is only seen by them, never by other members or on the page.</li>
 <li>You can leave anytime, and your details are deleted.</li>
 </ul>
+<p><a href="/privacy">How your details are kept private</a></p>
 ${errors.length > 0 ? html`<p class="notice" role="alert">Please fix the highlighted fields.</p>` : null}
 <form method="post" action="${`/${slug}/join`}">
 <div class="field"><label for="join-name">Your name (a first name is fine)</label>
