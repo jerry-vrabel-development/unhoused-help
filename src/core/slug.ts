@@ -9,6 +9,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "edit",
   "health",
   "help",
+  "invite",
+  "invites",
   "login",
   "logout",
   "new",
@@ -17,6 +19,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "robots.txt",
   "settings",
   "signup",
+  "start",
   "static",
   "terms",
 ]);

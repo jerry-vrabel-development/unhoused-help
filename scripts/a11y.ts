@@ -14,6 +14,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { chromium } from "playwright";
 import { type Env, handle } from "../src/worker/index.js";
 import { makeDb } from "../test/helpers/db.js";
+import { createInvite } from "../src/worker/start.js";
 
 const ORIGIN = "https://unhoused-help.app";
 const MARIA = "m-Maria00000000000";
@@ -152,6 +153,23 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   await grab("your data", "/demo/data");
   await grab("your data, wrong confirmation", "/demo/data", { op: "delete", confirm: "nope" });
   await grab("privacy", "/privacy");
+  {
+    const invite = await createInvite(db, Date.now());
+    const saved = cookie;
+    cookie = "";
+    await grab("start: setup form", `/start?invite=${invite}`);
+    await grab("start: form with mistakes", "/start", {
+      invite,
+      slug: "demo",
+      displayName: "",
+      area: "1234 N Clark St",
+      intro: "",
+      ownerEmail: "x",
+      contactEmail: "",
+    });
+    await grab("start: invite not found", "/start?invite=nope");
+    cookie = saved;
+  }
   await grab("owner conversation", `/demo/messages?with=${MARIA}`);
   await req("/demo/team", { op: "met:demo-n4" });
   await req("/demo/thanks", {

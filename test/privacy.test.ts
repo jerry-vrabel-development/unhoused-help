@@ -127,7 +127,13 @@ describe("daily cleanup", () => {
         .bind(now - CLEANUP.pendingJoinKeepMs - 1, now - DAY),
     ]);
     const removed = await cleanup(db, now);
-    expect(removed).toEqual({ sessions: 1, rateLimits: 1, loginTokens: 1, joinRequests: 1 });
+    expect(removed).toEqual({
+      sessions: 1,
+      rateLimits: 1,
+      loginTokens: 1,
+      joinRequests: 1,
+      invites: 0,
+    });
     const ids = (
       await db.prepare("SELECT id FROM members ORDER BY id").all<{ id: string }>()
     ).results.map((r) => r.id);

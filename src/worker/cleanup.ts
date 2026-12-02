@@ -5,6 +5,7 @@
  * - sessions: gone once expired
  * - rate-limit counters (hashed IPs and emails): gone after two days, longer than any window
  * - join requests nobody answered: gone after 30 days, with the name, email and note
+ * - invites nobody used: gone once they expire
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,10 +20,11 @@ export interface CleanupCounts {
   rateLimits: number;
   loginTokens: number;
   joinRequests: number;
+  invites: number;
 }
 
 export async function cleanup(db: D1Database, now: number): Promise<CleanupCounts> {
-  const [sessions, rateLimits, loginTokens, joinRequests] = await db.batch([
+  const [sessions, rateLimits, loginTokens, joinRequests, invites] = await db.batch([
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
     db
       .prepare("DELETE FROM rate_limits WHERE window_start < ?")
@@ -31,6 +33,7 @@ export async function cleanup(db: D1Database, now: number): Promise<CleanupCount
     db
       .prepare("DELETE FROM members WHERE status = 'pending' AND created_at < ?")
       .bind(now - CLEANUP.pendingJoinKeepMs),
+    db.prepare("DELETE FROM invites WHERE expires_at <= ?").bind(now),
   ]);
   const n = (r: D1Result | undefined) => r?.meta.changes ?? 0;
   return {
@@ -38,5 +41,6 @@ export async function cleanup(db: D1Database, now: number): Promise<CleanupCount
     rateLimits: n(rateLimits),
     loginTokens: n(loginTokens),
     joinRequests: n(joinRequests),
+    invites: n(invites),
   };
 }
