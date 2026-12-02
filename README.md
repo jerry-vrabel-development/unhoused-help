@@ -165,6 +165,12 @@ Members delete their own posts; the owner deletes any post. Members can turn upd
 or leave the team, which deletes their name, email and sessions at once; their past posts stay,
 shown as "Former member". Posts are limited to 20 an hour per person.
 
+Every update email ends with a personal "Stop these emails" link (`/<name>/unsubscribe?t=…`). It
+works without signing in but can only turn off that member's update emails; they stay on the
+team. Opening the link only shows a button, because email scanners open links and that must
+never unsubscribe anyone. When a member says "I've got this", the owner gets a short email at the
+help address (at most 20 a day), with a link straight to "Mark met and thank".
+
 **Claims.** The team page lists the open needs. A member taps **I've got this** and everyone on
 the team sees who has it; one person per need, at most 5 open claims each. Members release their
 own claims; the owner can release any. The public page only says "Someone on the support team is

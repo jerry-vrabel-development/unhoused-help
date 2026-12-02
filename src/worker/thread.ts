@@ -317,11 +317,16 @@ export async function postMessage(opts: {
   if (asUpdate && opts.send !== null) {
     const rows = await db
       .prepare(
-        "SELECT email FROM members WHERE profile_id = ? AND status = 'active' AND email_updates = 1 ORDER BY created_at LIMIT ?",
+        "SELECT id, email, unsub_token FROM members WHERE profile_id = ? AND status = 'active' AND email_updates = 1 ORDER BY created_at LIMIT ?",
       )
       .bind(profile.id, THREAD_RATE.maxRecipients)
-      .all<{ email: string }>();
+      .all<{ id: string; email: string; unsub_token: string | null }>();
     for (const r of rows.results) {
+      let token = r.unsub_token;
+      if (token === null) {
+        token = randomToken();
+        await db.prepare("UPDATE members SET unsub_token = ? WHERE id = ?").bind(token, r.id).run();
+      }
       try {
         await opts.send(
           updateEmail({
@@ -329,6 +334,7 @@ export async function postMessage(opts: {
             displayName: profile.displayName,
             body: checked.body,
             teamUrl: opts.teamUrl,
+            unsubscribeUrl: `${opts.teamUrl.replace(/\/team$/, "")}/unsubscribe?t=${token}`,
           }),
         );
         emailed++;

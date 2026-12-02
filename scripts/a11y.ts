@@ -81,6 +81,7 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   await grab("sign-in, bad email", "/demo/signin", { email: "nope" });
   await grab("sign-in confirm", `/demo/signin?token=${"a".repeat(43)}`);
   await grab("not found", "/nobody-here");
+  await grab("stop emails, bad link", "/demo/unsubscribe?t=short");
 
   // A member claims a need and writes privately.
   await signIn("maria@example.org");
@@ -94,6 +95,14 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   // The owner.
   await signIn("sam@example.org");
   await req("/demo/team", { op: "post", body: "Interview Thursday!", update: "1" });
+  const unsub = /\/demo\/unsubscribe\?t=[A-Za-z0-9_-]{43}/.exec(sent.at(-1)?.text ?? "")?.[0];
+  if (unsub !== undefined) {
+    const saved = cookie;
+    cookie = "";
+    await grab("stop emails, confirm", unsub);
+    await grab("stop emails, done", unsub, {});
+    cookie = saved;
+  }
   await grab("owner home", "/demo/home");
   await grab("owner needs", "/demo/edit");
   await grab("owner needs, blocked save", "/demo/edit", {
