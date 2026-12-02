@@ -79,6 +79,10 @@ Each profile is installable as a home-screen app, with no JavaScript. `/<slug>/m
 
 Because there's no script, there's no custom install button. Instead, a folded "Put this app on your phone's home screen" box on Home (and on a member's Team page) gives the steps for Android Chrome and iPhone Safari. On iPhone, sign-in links from email open in Safari, not the installed app, so the box says to sign in in Safari before adding it.
 
+## Keeping personal data short-lived
+
+A daily Cron Trigger (`src/worker/cleanup.ts`, 3:17 a.m. Chicago time) deletes expired sessions, sign-in links, rate-limit counters older than two days, and join requests nobody answered within 30 days. A sign-in link is deleted the moment it's used, so the email address isn't kept. Every signed-in page has **Sign out on all devices** for a lost or borrowed phone. The owner's version ends all owner sessions; a member's ends only theirs.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states

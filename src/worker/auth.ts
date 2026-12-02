@@ -171,12 +171,13 @@ export async function consumeToken(opts: {
   }
   if (!isTokenShaped(opts.rawToken)) return { kind: "expired" };
   const hash = await sha256Hex(opts.rawToken);
-  // Mark used and check in one statement, so a token can't be spent twice.
+  // Spend and check in one statement, so a token can't be used twice. Deleting it (rather
+  // than marking it used) means the email address isn't kept once the link has done its job.
   const used = await db
     .prepare(
-      "UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND profile_id = ? AND used_at IS NULL AND expires_at > ? RETURNING email",
+      "DELETE FROM login_tokens WHERE token_hash = ? AND profile_id = ? AND used_at IS NULL AND expires_at > ? RETURNING email",
     )
-    .bind(now, hash, owner.id, now)
+    .bind(hash, owner.id, now)
     .first<{ email: string }>();
   if (used === null) return { kind: "expired" };
   let memberId: string | null = null;
@@ -212,13 +213,34 @@ export async function getSession(
   return row === null ? null : { profileId: row.profile_id, memberId: row.member_id };
 }
 
-export async function endSession(db: D1Database, request: Request): Promise<string> {
+/**
+ * Signs out. With everywhere, ends every session of the same person on this profile (the
+ * owner's, or that one member's), for a lost or borrowed phone.
+ */
+export async function endSession(
+  db: D1Database,
+  request: Request,
+  everywhere = false,
+): Promise<string> {
   const token = readCookie(request.headers.get("Cookie"), SESSION_COOKIE);
   if (isTokenShaped(token)) {
-    await db
-      .prepare("DELETE FROM sessions WHERE token_hash = ?")
-      .bind(await sha256Hex(token))
-      .run();
+    const hash = await sha256Hex(token);
+    const row = everywhere
+      ? await db
+          .prepare("SELECT profile_id, member_id FROM sessions WHERE token_hash = ?")
+          .bind(hash)
+          .first<{ profile_id: string; member_id: string | null }>()
+      : null;
+    if (row === null) {
+      await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+    } else if (row.member_id === null) {
+      await db
+        .prepare("DELETE FROM sessions WHERE profile_id = ? AND member_id IS NULL")
+        .bind(row.profile_id)
+        .run();
+    } else {
+      await db.prepare("DELETE FROM sessions WHERE member_id = ?").bind(row.member_id).run();
+    }
   }
   return clearedSessionCookie();
 }
