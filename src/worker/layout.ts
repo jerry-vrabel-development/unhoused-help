@@ -47,6 +47,19 @@ li.post .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .5re
 form.inline-end button { min-height: 2.75rem; margin: 0; padding: .375rem .75rem; }
 .notice h3 { font-size: 1.0625rem; margin: 0 0 .5rem; }
 .notice ul { margin: 0 0 .5rem; padding-left: 1.25rem; }
+.gifts { margin: 0 0 1.5rem; }
+form.sealed button { display: block; width: 100%; min-height: 3rem; margin: 0 0 .75rem; padding: 1.5rem 1rem; border: 3px dashed currentColor; border-radius: 1rem; font-size: 1.25rem; font-weight: 700; text-align: center; }
+form.sealed .seal { display: block; font-size: 2.5rem; line-height: 1.2; }
+form.sealed .for { display: block; font-size: .9375rem; font-weight: 400; margin-top: .25rem; }
+.card { border: 3px solid var(--fg); border-radius: 1rem; padding: 1.25rem 1rem; margin: 0 0 1rem; text-align: center; animation: reveal .6s ease-out; }
+.card.rare { border-style: double; border-width: 6px; }
+.card.legendary { border-style: double; border-width: 8px; }
+.card .emoji { font-size: 3.5rem; line-height: 1; display: block; margin-bottom: .5rem; }
+.card h3 { font-size: 1.5rem; margin: .25rem 0; }
+.card .rarity { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .875rem; margin: 0; }
+.card .note { white-space: pre-wrap; text-align: left; border-left: 4px solid var(--fg); padding-left: .75rem; }
+@keyframes reveal { from { transform: rotateY(90deg) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */

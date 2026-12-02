@@ -87,9 +87,21 @@ const claims = async () =>
       .prepare("SELECT need_id, member_id FROM claims ORDER BY need_id")
       .all<{ need_id: string; member_id: string }>()
   ).results;
+const cards = async () =>
+  (
+    await db
+      .prepare("SELECT helper_name, member_id, note, opened_at FROM thanks ORDER BY created_at")
+      .all()
+  ).results;
+const cardIds = async () =>
+  (await db.prepare("SELECT id FROM thanks ORDER BY created_at").all<{ id: string }>()).results.map(
+    (r) => r.id,
+  );
 const teamPage = async () => (await req("/demo/team")).text();
-const section = (html: string) =>
-  html.slice(html.indexOf('id="needs-h"'), html.indexOf('id="post-h"'));
+const section = (html: string) => {
+  const start = html.indexOf('id="needs-h"');
+  return html.slice(start, html.indexOf("</section>", start));
+};
 
 /** The editor form as the browser would send it, with one need's Met box ticked. */
 async function saveEditorMarkingMet(needId: string): Promise<Response> {
@@ -189,7 +201,7 @@ describe("claims", () => {
     expect(page).not.toContain("Maria");
   });
 
-  it("the editor says who has it; marking it met sends them a card, once, listed on their team page", async () => {
+  it("the editor says who has it; marking it met leaves them a sealed card in the app, once, no email", async () => {
     await signIn("maria@example.org");
     await claim("demo-n4");
     await signIn("sam@example.org");
@@ -197,26 +209,152 @@ describe("claims", () => {
       "<strong>Maria</strong> is on it (support team). Marking this met sends Maria a thank-you card.",
     );
     const res = await saveEditorMarkingMet("demo-n4");
-    expect(res.headers.get("Location")).toBe("/demo/edit?saved=1&thanked=1");
-    expect(sent.map((m) => m.to)).toEqual(["maria@example.org"]);
-    expect(sent[0]?.text).toContain('for helping with "Food"');
+    expect(res.headers.get("Location")).toBe("/demo/edit?saved=1&team=carded#team");
+    expect(sent).toHaveLength(0);
     expect(await claims()).toEqual([]);
-    const card = await db
-      .prepare("SELECT helper_name, member_id, note FROM thanks")
-      .first<{ helper_name: string; member_id: string; note: string | null }>();
-    expect(card).toEqual({ helper_name: "Maria", member_id: MARIA, note: null });
+    expect(await cards()).toEqual([
+      { helper_name: "Maria", member_id: MARIA, note: null, opened_at: null },
+    ]);
+    expect(await (await req("/demo/edit?saved=1&team=carded")).text()).toContain(
+      "Thank-you card made. It&#39;s waiting for them, sealed, on the team page.",
+    );
 
-    // Saving again doesn't send another.
-    sent = [];
+    // Saving again doesn't make another.
     expect((await saveEditorMarkingMet("demo-n4")).headers.get("Location")).toBe(
       "/demo/edit?saved=1",
     );
-    expect(sent).toHaveLength(0);
+    expect(await cards()).toHaveLength(1);
+  });
+
+  it("a member opens a sealed card on the team page, and it joins their collection", async () => {
+    await signIn("maria@example.org");
+    await claim("demo-n4");
+    await signIn("sam@example.org");
+    await req("/demo/team", { op: "met:demo-n4" });
+    const [card] = await cardIds();
 
     await signIn("maria@example.org");
-    const page = await teamPage();
+    const sealed = await teamPage();
+    expect(sealed).toContain('<h2 id="gift-h">Sam sent you a thank-you card</h2>');
+    expect(sealed).toContain(`value="open-card:${card ?? ""}"`);
+    expect(sealed).toContain("For Food");
+    expect(sealed).not.toContain('id="cards-h"');
+    // The sealed card comes before everything else on the page.
+    expect(sealed.indexOf('id="gift-h"')).toBeLessThan(sealed.indexOf('id="updates-h"'));
+
+    const opened = await req("/demo/team", { op: `open-card:${card ?? ""}` });
+    expect(opened.headers.get("Location")).toBe(`/demo/team?card=${card ?? ""}#gift-h`);
+    const page = await (await req(`/demo/team?card=${card ?? ""}`)).text();
+    expect(page).toContain('<h2 id="gift-h">Your new card</h2>');
+    expect(page).toMatch(/<div class="card (common|rare)">/);
+    expect(page).toContain("For Food. With thanks from Sam,");
     expect(page).toContain('<h2 id="cards-h">Your thank-you cards</h2>');
-    expect(page).toContain("for Food");
+    expect(page).toMatch(/1 card: 1 (common|rare)\./);
+    expect(page).not.toContain("open-card:");
+    // Afterwards it's just in the collection.
+    expect(await teamPage()).not.toContain('id="gift-h"');
+  });
+
+  it("only the card's member can open it", async () => {
+    await signIn("maria@example.org");
+    await claim("demo-n4");
+    await signIn("sam@example.org");
+    await req("/demo/team", { op: "met:demo-n4" });
+    const [card] = await cardIds();
+    await req("/demo/team", { op: `open-card:${card ?? ""}` }); // the owner
+    await signIn("lee@example.org");
+    expect(
+      (await req("/demo/team", { op: `open-card:${card ?? ""}` })).headers.get("Location"),
+    ).toBe("/demo/team");
+    expect((await req("/demo/team", { op: "open-card:../x" })).headers.get("Location")).toBe(
+      "/demo/team",
+    );
+    expect((await cards())[0]?.opened_at).toBeNull();
+  });
+
+  it("the owner marks a claimed need met and thanks the claimer in one tap", async () => {
+    await signIn("maria@example.org");
+    await claim("demo-n4");
+    expect(section(await teamPage())).not.toContain("Mark met");
+    // Members can't use it.
+    await req("/demo/team", { op: "met:demo-n4" });
+    expect(await cards()).toHaveLength(0);
+
+    await signIn("sam@example.org");
+    const page = section(await teamPage());
+    expect(page).toContain('value="met:demo-n4" class="primary">Mark met and thank Maria</button>');
+    // Only claimed needs get the button.
+    expect(page).not.toContain('value="met:demo-n1"');
+    expect((await req("/demo/team", { op: "met:demo-n1" })).headers.get("Location")).toBe(
+      "/demo/team?done=gone#needs-h",
+    );
+    const res = await req("/demo/team", { op: "met:demo-n4" });
+    expect(res.headers.get("Location")).toBe("/demo/team?done=card-sent#needs-h");
+    expect(sent).toHaveLength(0);
+    expect(await claims()).toEqual([]);
+    expect(await cards()).toHaveLength(1);
+    expect(section(await teamPage())).not.toContain("Food");
+    cookie = "";
+    const pub = await (await req("/demo")).text();
+    expect(pub.slice(pub.indexOf('id="met-h"'))).toContain("Food");
+    // Again does nothing.
+    await signIn("sam@example.org");
+    await req("/demo/team", { op: "met:demo-n4" });
+    expect(await cards()).toHaveLength(1);
+  });
+
+  it("the owner sends a member a card in the app; a note makes it legendary", async () => {
+    await signIn("sam@example.org");
+    const page = await teamPage();
+    expect(page).toContain('<h2 id="send-card-h">Send a thank-you card</h2>');
+    expect(page).toContain(`<option value="${MARIA}">Maria</option>`);
+    expect(page).toContain('<option value="general">Being on the support team</option>');
+    expect(page).toContain('<option value="demo-n4">Food</option>');
+    expect(page).not.toContain('<option value="demo-n7">'); // hidden need
+
+    const res = await req("/demo/team", {
+      op: "send-card",
+      member: MARIA,
+      need: "general",
+      note: "You showed up every week.",
+    });
+    expect(res.headers.get("Location")).toBe("/demo/team?done=card-sent");
+    expect(sent).toHaveLength(0);
+    const row = await db
+      .prepare("SELECT need_label, rarity, member_id FROM thanks")
+      .first<{ need_label: string; rarity: string; member_id: string }>();
+    expect(row).toEqual({
+      need_label: "Being on the support team",
+      rarity: "legendary",
+      member_id: MARIA,
+    });
+    await signIn("maria@example.org");
+    expect(await teamPage()).toContain("For Being on the support team");
+  });
+
+  it("validates the card form and keeps it owner-only", async () => {
+    await signIn("sam@example.org");
+    const bad = async (form: Record<string, string>, message: string) => {
+      const res = await req("/demo/team", { op: "send-card", ...form });
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain(message);
+    };
+    await bad({ member: "m-nobody0000000000", need: "general" }, "Pick who the card is for.");
+    await db
+      .prepare(
+        "INSERT INTO members (id, profile_id, email, display_name, status, created_at) VALUES ('m-Pend000000000000', 'demo-profile', 'p@example.org', 'Pend', 'pending', 3)",
+      )
+      .run();
+    await bad({ member: "m-Pend000000000000", need: "general" }, "Pick who the card is for.");
+    await bad({ member: MARIA, need: "nope" }, "Pick what it&#39;s for.");
+    await bad({ member: MARIA, need: "general", note: "Call me 312-555-0142" }, "312-555-0142");
+    await bad({ member: MARIA, need: "general", note: "x".repeat(501) }, "under 500");
+    expect(await cards()).toHaveLength(0);
+
+    await signIn("maria@example.org");
+    expect(await teamPage()).not.toContain("send-card-h");
+    await req("/demo/team", { op: "send-card", member: MARIA, need: "general" });
+    expect(await cards()).toHaveLength(0);
   });
 
   it("a hand-sent card with 'mark done' settles the claim: no second card", async () => {

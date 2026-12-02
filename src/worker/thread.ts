@@ -142,6 +142,10 @@ export function renderTeamPage(opts: {
   notice?: string | null;
   needs?: RawHtml;
   myCards?: RawHtml | null;
+  /** A member's sealed (or just-opened) cards, shown first. */
+  gifts?: RawHtml | null;
+  /** The owner's "Send a thank-you card" box. */
+  sendCard?: RawHtml | null;
 }): string {
   const { profile, viewer, draft } = opts;
   const slug = profile.slug;
@@ -225,8 +229,10 @@ ${viewer.kind === "owner" ? html`<p><a href="${`/${slug}/edit#team`}">Approve or
     html`<h1>Support team for ${profile.displayName}</h1>
 <p class="meta">Signed in as ${viewer.kind === "owner" ? html`${ownerName} (page owner)` : viewer.name}. ${audience}</p>
 ${opts.notice === null || opts.notice === undefined ? null : html`<p class="notice" role="status">${opts.notice}</p>`}
+${opts.gifts ?? null}
 ${updates}
 ${opts.needs ?? null}
+${opts.sendCard ?? null}
 ${form}
 ${thread}
 ${opts.myCards ?? null}
