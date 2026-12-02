@@ -1,0 +1,199 @@
+/**
+ * Accessibility scan: renders every page through the real worker (with a real local D1), then
+ * checks each one in Chromium with axe-core against WCAG 2.0, 2.1 and 2.2 A and AA, on a small
+ * phone and a laptop, in light and dark mode. Any violation fails (exit code 1).
+ *
+ *   npm run test:a11y
+ *
+ * Needs Chromium: `npx playwright install chromium` once, or set CHROME_PATH to a local Chrome.
+ * axe checks what a tool can check (contrast, names, labels, structure, ARIA, target size…);
+ * it can't judge everything WCAG asks, so this complements, not replaces, testing by people.
+ */
+import { AxeBuilder } from "@axe-core/playwright";
+import { chromium } from "playwright";
+import { type Env, handle } from "../src/worker/index.js";
+import { makeDb } from "../test/helpers/db.js";
+
+const ORIGIN = "https://unhoused-help.app";
+const MARIA = "m-Maria00000000000";
+
+type Page = { name: string; html: string };
+
+async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<void> }> {
+  const { db, dispose } = await makeDb();
+  const sent: { text: string }[] = [];
+  const env = {
+    DB: db,
+    EMAIL: {
+      send: (m: { text: string }) => {
+        sent.push(m);
+        return Promise.resolve({ messageId: "x" });
+      },
+    },
+  } as unknown as Env;
+  let cookie = "";
+  const req = (path: string, form?: Record<string, string>) => {
+    const h = new Headers({ "Sec-Fetch-Site": "same-origin", "CF-Connecting-IP": "203.0.113.50" });
+    if (cookie) h.set("Cookie", cookie);
+    return handle(
+      new Request(
+        `${ORIGIN}${path}`,
+        form ? { method: "POST", body: new URLSearchParams(form), headers: h } : { headers: h },
+      ),
+      env,
+    );
+  };
+  const pages: Page[] = [];
+  const grab = async (name: string, path: string, form?: Record<string, string>) => {
+    const res = await req(path, form);
+    if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html")) {
+      throw new Error(`${name}: expected HTML from ${path}, got ${String(res.status)}`);
+    }
+    pages.push({ name, html: await res.text() });
+  };
+  const signIn = async (email: string) => {
+    cookie = "";
+    await req("/demo/signin", { email });
+    const token = /\?token=([A-Za-z0-9_-]{43})/.exec(sent.at(-1)?.text ?? "")?.[1];
+    if (token === undefined) throw new Error(`no sign-in link for ${email}`);
+    const res = await req("/demo/signin", { token });
+    cookie = (res.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+  };
+
+  // A realistic team: one member, one pending request, a claim, posts, a private message.
+  await db.batch([
+    db.prepare(
+      `INSERT INTO members (id, profile_id, email, display_name, status, created_at) VALUES ('${MARIA}', 'demo-profile', 'maria@example.org', 'Maria', 'active', 1)`,
+    ),
+    db.prepare(
+      "INSERT INTO members (id, profile_id, email, display_name, help_note, status, created_at) VALUES ('m-Pat0000000000000', 'demo-profile', 'pat@example.org', 'Pat', 'I can do laundry runs.', 'pending', 2)",
+    ),
+  ]);
+
+  // Signed out.
+  await grab("landing", "/");
+  await grab("public page", "/demo");
+  await grab("QR card sheet", "/demo/card");
+  await grab("local help", "/demo/resources");
+  await grab("join form", "/demo/join");
+  await grab("join form with errors", "/demo/join", { name: "", email: "nope" });
+  await grab("sign-in", "/demo/signin");
+  await grab("sign-in, bad email", "/demo/signin", { email: "nope" });
+  await grab("sign-in confirm", `/demo/signin?token=${"a".repeat(43)}`);
+  await grab("not found", "/nobody-here");
+
+  // A member claims a need and writes privately.
+  await signIn("maria@example.org");
+  await req("/demo/team", { op: "claim:demo-n4" });
+  await req("/demo/team", {
+    op: "post",
+    body: "I can bring dog food Saturday. https://example.org",
+  });
+  await req("/demo/messages", { op: "send", body: "Do you need a coat?" });
+
+  // The owner.
+  await signIn("sam@example.org");
+  await req("/demo/team", { op: "post", body: "Interview Thursday!", update: "1" });
+  await grab("owner home", "/demo/home");
+  await grab("owner needs", "/demo/edit");
+  await grab("owner needs, blocked save", "/demo/edit", {
+    section: "needs",
+    op: "save",
+    ids: "demo-n1",
+    "need:demo-n1:label": "Housing",
+    "need:demo-n1:kind": "housing",
+    "need:demo-n1:note": "Call 312-555-0142",
+    "need:demo-n1:active": "1",
+  });
+  await grab("owner profile", "/demo/about");
+  await grab("owner team", "/demo/team");
+  await grab("owner team, warning", "/demo/team", { op: "post", body: "Meet at 7pm" });
+  await grab("owner messages", "/demo/messages");
+  await grab("owner conversation", `/demo/messages?with=${MARIA}`);
+  await req("/demo/team", { op: "met:demo-n4" });
+  await req("/demo/thanks", {
+    name: "Lee",
+    email: "lee@example.org",
+    need: "demo-n1",
+    note: "Thank you!",
+  });
+  const card = await db
+    .prepare("SELECT id FROM thanks WHERE member_id IS NULL")
+    .first<{ id: string }>();
+  if (card !== null) await grab("thank-you card page", `/t/${card.id}`);
+
+  // The member again: a sealed card, then opened.
+  await signIn("maria@example.org");
+  await grab("member team, sealed card", "/demo/team");
+  const sealed = await db
+    .prepare(`SELECT id FROM thanks WHERE member_id = '${MARIA}'`)
+    .first<{ id: string }>();
+  if (sealed !== null) {
+    await req("/demo/team", { op: `open-card:${sealed.id}` });
+    await grab("member team, card opened", `/demo/team?card=${sealed.id}`);
+  }
+  await grab("member conversation", "/demo/messages");
+  await grab("member conversation, warning", "/demo/messages", {
+    op: "send",
+    body: "My cell is 312-555-0142",
+  });
+  await grab("member local help", "/demo/resources");
+
+  return { pages, dispose };
+}
+
+const VIEWPORTS = [
+  { label: "phone", width: 360, height: 740 },
+  { label: "laptop", width: 1280, height: 900 },
+] as const;
+const SCHEMES = ["light", "dark"] as const;
+
+async function main(): Promise<void> {
+  const { pages, dispose } = await collectPages();
+  const browser = await chromium.launch(
+    process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
+  );
+  let failures = 0;
+  try {
+    for (const p of pages) {
+      for (const vp of VIEWPORTS) {
+        for (const scheme of SCHEMES) {
+          const context = await browser.newContext({
+            viewport: { width: vp.width, height: vp.height },
+            colorScheme: scheme,
+            reducedMotion: "reduce",
+            javaScriptEnabled: true, // axe runs as a script; our pages ship none.
+          });
+          const page = await context.newPage();
+          await page.setContent(p.html, { waitUntil: "load" });
+          const result = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          for (const v of result.violations) {
+            failures++;
+            console.error(`✗ ${p.name} [${vp.label}, ${scheme}] ${v.id}: ${v.help}`);
+            for (const node of v.nodes.slice(0, 3)) {
+              console.error(
+                `    ${node.target.join(" ")}  ${node.failureSummary?.split("\n")[1] ?? ""}`,
+              );
+            }
+          }
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+    await dispose();
+  }
+  const checks = pages.length * VIEWPORTS.length * SCHEMES.length;
+  if (failures > 0) {
+    console.error(`\n${String(failures)} accessibility problems in ${String(checks)} page checks.`);
+    process.exit(1);
+  }
+  console.log(
+    `✓ No accessibility problems found: ${String(pages.length)} pages × ${String(checks / pages.length)} views (${String(checks)} checks).`,
+  );
+}
+
+await main();
