@@ -1,10 +1,11 @@
 import { html } from "../core/html.js";
 import { qrSvg } from "../core/qr.js";
 import { validateSlug } from "../core/slug.js";
-import { clearedSessionCookie } from "../core/auth.js";
+import { clearedSessionCookie, isTokenShaped } from "../core/auth.js";
 import {
   type ProfileOwner,
   consumeToken,
+  allow,
   clientIp,
   endSession,
   getSession,
@@ -43,7 +44,7 @@ import {
   renderTeamPage,
   setEmailUpdates,
 } from "./thread.js";
-import { THREAD_LIMITS, ownerFirstName } from "../core/thread.js";
+import { THREAD_LIMITS, claimAlertEmail, ownerFirstName } from "../core/thread.js";
 import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
 import {
@@ -182,7 +183,8 @@ type Page =
   | "team"
   | "thanks"
   | "resources"
-  | "messages";
+  | "messages"
+  | "unsubscribe";
 type ProfileRoute = { slug: string; page: Page };
 
 const SUBPAGES: ReadonlySet<string> = new Set([
@@ -198,9 +200,11 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "thanks",
   "resources",
   "messages",
+  "unsubscribe",
 ]);
 const POST_PAGES: ReadonlySet<Page> = new Set([
   "messages",
+  "unsubscribe",
   "signin",
   "signout",
   "edit",
@@ -569,6 +573,62 @@ async function handleMessages(
   return redirect(here);
 }
 
+/**
+ * The "stop these emails" link in update emails. GET only shows a button: email
+ * scanners open links, and that must never unsubscribe anyone. POST turns off
+ * update emails for the member whose token it is, and nothing else.
+ */
+async function handleUnsubscribe(
+  request: Request,
+  env: Env,
+  url: URL,
+  slug: string,
+): Promise<Response> {
+  const owner = await loadOwner(env.DB, slug);
+  if (owner === null) return notFound();
+  const row = await env.DB.prepare("SELECT display_name FROM profiles WHERE id = ?")
+    .bind(owner.id)
+    .first<{ display_name: string }>();
+  const name = ownerFirstName(row?.display_name ?? slug);
+  const token = url.searchParams.get("t") ?? "";
+  const valid = isTokenShaped(token);
+  const back = html`<p><a href="${`/${slug}`}">Go to ${name}'s page</a></p>`;
+  if (request.method !== "POST") {
+    return respond(
+      page(
+        "Stop update emails",
+        valid
+          ? html`<h1>Stop update emails from ${name}?</h1>
+<p>You'll stay on the support team, and updates will still show on the team page. You can turn emails back on there anytime.</p>
+<form method="post" action="${`/${slug}/unsubscribe?t=${token}`}"><button type="submit" class="primary">Stop update emails</button></form>
+${back}`
+          : html`<h1>This link doesn't work</h1><p>It may be incomplete. Sign in on the team page to change your email settings.</p>${back}`,
+      ),
+      valid ? 200 : 400,
+      HTML,
+    );
+  }
+  if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
+  const r = valid
+    ? await env.DB.prepare(
+        "UPDATE members SET email_updates = 0 WHERE profile_id = ? AND unsub_token = ? AND status = 'active'",
+      )
+        .bind(owner.id, token)
+        .run()
+    : null;
+  const done = r !== null && r.meta.changes > 0;
+  return respond(
+    page(
+      "Stop update emails",
+      done
+        ? html`<h1>Done</h1><p class="notice" role="status">You won't get update emails from ${name} anymore. You're still on the team, and you can turn them back on from the team page.</p>${back}`
+        : html`<h1>This link doesn't work</h1><p>It may be old, or you may have left the team. Sign in on the team page to change your email settings.</p>${back}`,
+    ),
+    done ? 200 : 400,
+    HTML,
+  );
+}
+
 async function handleHome(env: Env, url: URL, owner: ProfileOwner): Promise<Response> {
   const data = await loadHome(env.DB, owner.id);
   if (data === null) return notFound();
@@ -723,6 +783,50 @@ const POST_NOTICES: Readonly<Record<string, string>> = {
   "card-limit": "That's a lot of cards today. Try again tomorrow.",
 };
 
+export const CLAIM_ALERTS_PER_DAY = 20;
+
+/** Emails the owner's help address that someone has a need. Never throws; logs nothing personal. */
+async function alertOwnerOfClaim(
+  env: Env,
+  url: URL,
+  owner: ProfileOwner,
+  memberName: string,
+  needId: string,
+  now: number,
+): Promise<void> {
+  const send = mailer(env);
+  if (send === null) return;
+  if (
+    !(await allow(
+      env.DB,
+      `claim-alert:${owner.id}`,
+      CLAIM_ALERTS_PER_DAY,
+      24 * 60 * 60 * 1000,
+      now,
+    ))
+  ) {
+    return;
+  }
+  const row = await env.DB.prepare(
+    "SELECT p.contact_email, n.label FROM profiles p JOIN needs n ON n.profile_id = p.id WHERE p.id = ? AND n.id = ?",
+  )
+    .bind(owner.id, needId)
+    .first<{ contact_email: string; label: string }>();
+  if (row === null) return;
+  try {
+    await send(
+      claimAlertEmail({
+        to: row.contact_email,
+        memberName,
+        needLabel: row.label,
+        teamUrl: `${publicUrl(url, owner.slug)}/team`,
+      }),
+    );
+  } catch {
+    console.error("claim alert email failed to send");
+  }
+}
+
 /** The team page (GET) and everything posted to it by the owner or a member. */
 async function handleTeam(
   request: Request,
@@ -866,7 +970,9 @@ async function handleTeam(
     return redirect(ok ? `${teamPath}?card=${id}#gift-h` : teamPath);
   }
   if (viewer.kind === "member" && op.startsWith("claim:")) {
-    const result = await claimNeed(env.DB, owner.id, viewer.id, op.slice("claim:".length), now);
+    const needId = op.slice("claim:".length);
+    const result = await claimNeed(env.DB, owner.id, viewer.id, needId, now);
+    if (result === "claimed") await alertOwnerOfClaim(env, url, owner, viewer.name, needId, now);
     return redirect(`${teamPath}?done=${result}#needs-h`);
   }
   if (op.startsWith("release:")) {
@@ -1006,6 +1112,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
   if (route.page === "join") return handleJoin(request, env, url, route.slug, now);
   if (route.page === "resources") return handleResources(request, env, route.slug, now);
+  if (route.page === "unsubscribe") return handleUnsubscribe(request, env, url, route.slug);
 
   if (
     route.page === "signin" ||

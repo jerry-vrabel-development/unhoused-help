@@ -125,6 +125,8 @@ export function updateEmail(opts: {
   displayName: string;
   body: string;
   teamUrl: string;
+  /** Turns off update emails for this person, no sign-in needed. */
+  unsubscribeUrl: string;
 }): Email {
   const owner = ownerFirstName(opts.displayName);
   return {
@@ -138,7 +140,29 @@ export function updateEmail(opts: {
       `Reply on the team page: ${opts.teamUrl}`,
       "(Replies to this email aren't read.)",
       "",
-      `You get these because you're on the support team for ${opts.displayName}. To stop them, sign in on the team page and turn off update emails, or leave the team.`,
+      `You get these because you're on the support team for ${opts.displayName}.`,
+      `Stop these emails: ${opts.unsubscribeUrl}`,
+      "(You stay on the team, and updates still show on the team page.)",
+    ].join("\n"),
+  };
+}
+
+/** To the owner, when someone on the team says "I've got this". */
+export function claimAlertEmail(opts: {
+  to: string;
+  memberName: string;
+  needLabel: string;
+  teamUrl: string;
+}): Email {
+  return {
+    to: opts.to,
+    subject: `${opts.memberName} said "I've got this": ${opts.needLabel}`,
+    text: [
+      `${opts.memberName} on your support team said they've got "${opts.needLabel}".`,
+      "",
+      `When it's done, mark it met and thank them in one tap: ${opts.teamUrl}#needs-h`,
+      "",
+      "If it falls through, they can release it, or you can release it from the Team tab.",
     ].join("\n"),
   };
 }

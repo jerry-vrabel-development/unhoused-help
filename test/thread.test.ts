@@ -75,10 +75,12 @@ describe("thread rules", () => {
       displayName: "Sam & Pepper",
       body: "Got a job interview Thursday!",
       teamUrl: "https://unhoused-help.app/demo/team",
+      unsubscribeUrl: "https://unhoused-help.app/demo/unsubscribe?t=abc",
     });
     expect(u.subject).toBe("Update from Sam (support team)");
     expect(u.text.startsWith("Got a job interview Thursday!")).toBe(true);
-    expect(u.text).toContain("turn off update emails, or leave the team");
+    expect(u.text).toContain("Stop these emails: https://unhoused-help.app/demo/unsubscribe?t=abc");
+    expect(u.text).toContain("You stay on the team");
   });
 });
 
