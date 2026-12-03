@@ -32,6 +32,8 @@ export interface Profile {
 }
 
 export interface Need {
+  /** The need's id, where it was loaded with one (for share links). */
+  id?: string;
   kind: NeedKind;
   label: string;
   note: string | null;
@@ -111,7 +113,9 @@ export function parseNeedRow(row: Row): Need | null {
   const checked = validateNeedAction(row.action_label, row.action_url);
   const action = checked.ok ? checked.action : null;
   const done = str(row, "done_on");
+  const id = str(row, "id");
   return {
+    ...(id === null ? {} : { id }),
     kind,
     label,
     note: str(row, "note"),

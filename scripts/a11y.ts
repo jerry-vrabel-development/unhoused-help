@@ -153,6 +153,7 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   await grab("your data", "/demo/data");
   await grab("your data, wrong confirmation", "/demo/data", { op: "delete", confirm: "nope" });
   await grab("privacy", "/privacy");
+  await grab("share a need", "/demo/share?need=demo-n1");
   {
     const invite = await createInvite(db, Date.now());
     const saved = cookie;

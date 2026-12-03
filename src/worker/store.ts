@@ -23,7 +23,7 @@ export async function loadProfile(db: D1Database, slug: string): Promise<Profile
   const [needRows, linkRows] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT kind, label, note, updated_on, action_label, action_url, done_on,
+        `SELECT id, kind, label, note, updated_on, action_label, action_url, done_on,
                 EXISTS (SELECT 1 FROM claims c WHERE c.need_id = needs.id) AS claimed FROM needs
           WHERE profile_id = ? AND active = 1 ORDER BY position, rowid`,
       )

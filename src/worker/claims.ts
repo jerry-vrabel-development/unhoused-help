@@ -121,6 +121,7 @@ export function forgetMemberStatements(db: D1Database, memberId: string): D1Prep
     db.prepare("DELETE FROM claims WHERE member_id = ?").bind(memberId),
     db.prepare("UPDATE thanks SET member_id = NULL WHERE member_id = ?").bind(memberId),
     forgetConversation(db, memberId),
+    db.prepare("DELETE FROM member_badges WHERE member_id = ?").bind(memberId),
   ];
 }
 

@@ -125,6 +125,17 @@ describe("signing in with a code", () => {
     expect(await res.text()).toContain("Too many tries");
   });
 
+  it("one connection can't keep trying codes across many emails", async () => {
+    const fixed = "203.0.113.200";
+    ip = fixed;
+    let last = 0;
+    for (let i = 0; i < 31; i++) {
+      last = (await req("/demo/signin", { email: `guess${String(i)}@example.org`, code: "123456" }))
+        .status;
+    }
+    expect(last).toBe(429);
+  });
+
   it("an expired code doesn't work, and a member removed since doesn't get in", async () => {
     const { code } = await ask("sam@example.org");
     await db.prepare("UPDATE login_tokens SET expires_at = 1").run();
