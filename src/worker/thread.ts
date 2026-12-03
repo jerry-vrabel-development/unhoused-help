@@ -149,6 +149,8 @@ export function renderTeamPage(opts: {
   sendCard?: RawHtml | null;
   /** The owner's member list: approve, decline, remove. */
   manage?: RawHtml | null;
+  /** Badges: a member's own, or every helper's for the owner. Nobody else's. */
+  badges?: RawHtml | null;
   nav?: RawHtml | null;
 }): string {
   const { profile, viewer, draft } = opts;
@@ -241,6 +243,7 @@ ${opts.sendCard ?? null}
 ${form}
 ${thread}
 ${opts.myCards ?? null}
+${opts.badges ?? null}
 ${who}
 ${viewer.kind === "member" ? installBox() : null}
 ${settings}

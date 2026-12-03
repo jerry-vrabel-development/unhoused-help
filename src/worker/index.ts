@@ -1,5 +1,8 @@
 import { html } from "../core/html.js";
 import { qrSvg } from "../core/qr.js";
+import { isNeedId } from "../core/share.js";
+import { renderSharePage } from "./share.js";
+import { applyBadgeAction, loadBadges, renderMyBadges, renderTeamBadges } from "./badges.js";
 import { validateSlug } from "../core/slug.js";
 import { clearedSessionCookie, isTokenShaped } from "../core/auth.js";
 import {
@@ -214,6 +217,7 @@ type Page =
   | "unsubscribe"
   | "photo"
   | "data"
+  | "share"
   | "manifest.webmanifest"
   | "icon-180.png"
   | "icon-192.png"
@@ -236,6 +240,7 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "unsubscribe",
   "photo",
   "data",
+  "share",
   "manifest.webmanifest",
   "icon-180.png",
   "icon-192.png",
@@ -1027,6 +1032,12 @@ const POST_NOTICES: Readonly<Record<string, string>> = {
   "card-limit": "That's a lot of cards today. Try again tomorrow.",
 };
 
+const BADGE_NOTICES: Readonly<Record<string, string>> = {
+  given: "Badge given. They'll see it on their team page.",
+  taken: "Badge taken back.",
+  none: "Nothing changed.",
+};
+
 export const CLAIM_ALERTS_PER_DAY = 20;
 
 /** Emails the owner's help address that someone has a need. Never throws; logs nothing personal. */
@@ -1140,6 +1151,19 @@ async function handleTeam(
                 noticeFor(TEAM_NOTICES, url.searchParams.get("team")),
               )
             : null,
+        badges:
+          viewer.kind === "owner"
+            ? renderTeamBadges({
+                slug: owner.slug,
+                helpers: await loadBadges(env.DB, owner.id, now),
+                notice: noticeFor(BADGE_NOTICES, url.searchParams.get("badge")),
+              })
+            : await (async () => {
+                const [mine] = await loadBadges(env.DB, owner.id, now, viewer.id);
+                return mine === undefined
+                  ? null
+                  : renderMyBadges(mine, ownerFirstName(profile.displayName));
+              })(),
         sendCard:
           viewer.kind === "owner"
             ? renderSendCard({
@@ -1196,6 +1220,10 @@ async function handleTeam(
       roll,
     });
     return redirect(`${teamPath}?done=${thanked.length > 0 ? "card-sent" : "gone"}#needs-h`);
+  }
+  if (viewer.kind === "owner" && (op.startsWith("give-badge:") || op.startsWith("take-badge:"))) {
+    const done = await applyBadgeAction(env.DB, owner.id, op, form.get("badge"), now);
+    return redirect(`${teamPath}?badge=${done ?? "none"}#badges`);
   }
   if (viewer.kind === "owner" && op === "send-card") {
     const result = await sendMemberCard({
@@ -1450,6 +1478,17 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   switch (route.page) {
     case "card":
       return respond(renderCardSheet(view, pageUrl), 200, HTML, PUBLIC_CACHE);
+    case "share": {
+      const id = url.searchParams.get("need");
+      const need = isNeedId(id) ? view.needs.find((n) => n.id === id) : undefined;
+      if (need === undefined) return notFound();
+      return respond(
+        renderSharePage(view, need, `${pageUrl}/share?need=${id ?? ""}`, pageUrl),
+        200,
+        HTML,
+        PUBLIC_CACHE,
+      );
+    }
     case "manifest.webmanifest":
       return respond(
         manifest(view.profile.slug, view.profile.displayName),

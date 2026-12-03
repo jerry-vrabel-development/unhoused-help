@@ -30,6 +30,7 @@ export function renderPrivacyPage(): string {
 <li>We store your name, your email, what you said about how you'd like to help, and what you post.</li>
 <li>Your email is seen only by the person whose page it is. Other team members see your name, never your email.</li>
 <li>The public page may say someone is helping with a need. It never says who.</li>
+<li>Badges for helping are just between you and the page owner. Other team members don't see yours, and the public page never shows them.</li>
 <li>Emails come only when you ask to sign in, when you're welcomed to the team, and when the page owner posts an update. Every update email has a link to stop them.</li>
 <li><strong>Leave the team at any time</strong> from the team page. Your name, email and private messages are deleted right away. Messages you posted to the whole team stay, shown as "Former member".</li>
 <li>If the page owner never answers your request to join, it's deleted after 30 days.</li>

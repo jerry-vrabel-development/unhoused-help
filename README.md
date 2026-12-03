@@ -102,6 +102,21 @@ Each sign-in email has a 6-digit code next to the link, for when opening the lin
 
 A link copied out of a message often drags punctuation along (`/jerry/signin.`). Paths ending in `. , ; : ! ? ) ] ' " *` or an encoded space or quote redirect to the real page instead of a 404.
 
+## Sharing a need
+
+Every open need on a public page has **Share with a friend**, which opens that one need on its own page (`/<slug>/share?need=<id>`). It works without JavaScript: **Text it** and **Email it** are plain `sms:` and `mailto:` links that open the phone's own apps with a message filled in and no recipient chosen. There's also the link to press and hold to copy, and a QR code to show someone nearby. Open Graph tags make the link preview in a message show the need. Only what's already public goes in: the page's name, the need, its note, and the link. Met needs show a thank-you instead of share buttons, and hidden needs aren't found.
+
+## Badges for helpers
+
+Badges are private between two people: a helper sees their own in **Your badges** on the team page, and the page owner sees every helper's in **Your helpers' badges**. Other team members never see them, and neither does the public page. Most are earned and worked out from what's already stored (`src/core/badges.ts`):
+
+- **Milestones**, from thank-you cards received: First help, then 5, 10 and 25 needs met, with progress toward the next.
+- **Kind of help**, from the kind of need on those cards (Kept someone fed, Work ally, Mail and ID hero…).
+- **Time on the team**, from approval: one month, six months, a year.
+- **Given** by the owner from a fixed list (Above and beyond, Friend to the pets…), stored in `member_badges` (migration 0019), so there's no free text to check. Owners can take one back, and a helper's given badges go when they leave.
+
+Every badge has a name and a reason in words; the symbol is decoration only.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states

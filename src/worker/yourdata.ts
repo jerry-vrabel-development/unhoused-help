@@ -81,6 +81,7 @@ export async function deleteProfile(
     .bind(profileId)
     .first<{ photo_key: string | null }>();
   const tables = [
+    "member_badges",
     "claims",
     "thanks",
     "direct_messages",
