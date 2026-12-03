@@ -94,7 +94,10 @@ describe("asking for a link", () => {
     const owner = await (await post("/demo/signin", { email: OWNER })).text();
     sent = [];
     const stranger = await (await post("/demo/signin", { email: "someone@example.org" })).text();
-    expect(stranger).toBe(owner);
+    // Identical apart from echoing back what each person typed.
+    expect(stranger.replaceAll("someone@example.org", "EMAIL")).toBe(
+      owner.replaceAll(OWNER, "EMAIL"),
+    );
     expect(sent).toHaveLength(0);
   });
 

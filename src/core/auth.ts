@@ -45,6 +45,7 @@ export function signInEmail(
   to: string,
   pageAddress: string,
   link: string,
+  code: string,
 ): { to: string; subject: string; text: string } {
   return {
     to,
@@ -54,9 +55,44 @@ export function signInEmail(
       "",
       link,
       "",
-      "It works once and expires in 15 minutes.",
+      `Or type this code on the sign-in page, with your email: ${formatCode(code)}`,
+      "(Handy on an iPhone, where links open in Safari instead of the app.)",
       "",
-      "If you didn't ask for this, you can ignore this email. Nobody can sign in without the link.",
+      "The link and the code work once and expire in 15 minutes.",
+      "",
+      "If you didn't ask for this, you can ignore this email. Nobody can sign in without it.",
     ].join("\n"),
   };
+}
+
+/** Wrong codes allowed per email before it has to wait (the link still works). */
+export const CODE_TRIES_PER_EMAIL = 5;
+
+/** A uniformly random 6-digit code, as a string with leading zeros. */
+export function randomCode(): string {
+  const buf = new Uint32Array(1);
+  // Reject the top sliver of the range so every code is equally likely.
+  const limit = Math.floor(0x1_0000_0000 / 1_000_000) * 1_000_000;
+  for (;;) {
+    crypto.getRandomValues(buf);
+    const n = buf[0] ?? 0;
+    if (n < limit) return String(n % 1_000_000).padStart(6, "0");
+  }
+}
+
+/** "123456" → "123 456", easier to read and type. */
+export function formatCode(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
+/** What someone typed, as 6 digits, or null. Spaces and dashes are forgiven. */
+export function readCode(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const digits = raw.replace(/[\s-]/g, "");
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
+/** The stored form: a code only matches with its page and email. */
+export function codeHash(profileId: string, email: string, code: string): Promise<string> {
+  return sha256Hex(`${profileId}:${email}:${code}`);
 }

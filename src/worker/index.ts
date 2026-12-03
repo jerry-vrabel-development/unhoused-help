@@ -4,6 +4,7 @@ import { validateSlug } from "../core/slug.js";
 import { clearedSessionCookie, isTokenShaped } from "../core/auth.js";
 import {
   type ProfileOwner,
+  consumeCode,
   consumeToken,
   allow,
   clientIp,
@@ -283,18 +284,35 @@ function mailer(env: Env) {
   };
 }
 
-function signInForm(slug: string, message: string | null, status = 200): Response {
+function signInForm(
+  slug: string,
+  message: string | null,
+  status = 200,
+  opts: { email?: string; codeFirst?: boolean } = {},
+): Response {
+  const codeForm = html`<section aria-labelledby="code-h" class="box">
+<h2 id="code-h">Have a code from the email?</h2>
+<p class="meta" id="code-hint">Type it with the same email. Handy in the installed app on an iPhone, where links open in Safari.</p>
+<form method="post" action="${`/${slug}/signin`}">
+<label for="code-email">Your email</label>
+<input id="code-email" name="email" type="email" autocomplete="email" value="${opts.email ?? ""}" required>
+<label for="code">6-digit code</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required aria-describedby="code-hint">
+<button type="submit">Sign in with the code</button>
+</form>
+</section>`;
+  const linkForm = html`<form method="post" action="${`/${slug}/signin`}">
+<label for="email">Your email</label>
+<input id="email" name="email" type="email" autocomplete="email" value="${opts.email ?? ""}" required>
+<button type="submit">Email me a sign-in link</button>
+</form>
+<p class="meta">For the owner of this page and approved support team members. You'll get a link and a code that work once and expire in 15 minutes. <a href="/privacy">Privacy</a>.</p>`;
   return respond(
     page(
       "Sign in",
       html`<h1>Sign in to /${slug}</h1>
 ${message === null ? null : html`<p class="notice" role="status">${message}</p>`}
-<form method="post" action="${`/${slug}/signin`}">
-<label for="email">Your email</label>
-<input id="email" name="email" type="email" autocomplete="email" required>
-<button type="submit">Email me a sign-in link</button>
-</form>
-<p class="meta">For the owner of this page and approved support team members. You'll get a link that works once and expires in 15 minutes. <a href="/privacy">Privacy</a>.</p>
+${opts.codeFirst === true ? html`${codeForm}${linkForm}` : html`${linkForm}${codeForm}`}
 <p><a href="${`/${slug}`}">Back to the page</a></p>`,
     ),
     status,
@@ -303,7 +321,7 @@ ${message === null ? null : html`<p class="notice" role="status">${message}</p>`
 }
 
 const LINK_SENT =
-  "If that email belongs to this page, a sign-in link is on its way. Check your inbox (and spam) in a minute.";
+  "If that email belongs to this page, a sign-in link and code are on their way. Check your inbox (and spam) in a minute. Open the link, or type the code below.";
 const TOO_MANY = "Too many tries for now. Please wait a while and try again.";
 
 async function handleSignIn(
@@ -337,6 +355,31 @@ async function handleSignIn(
   if (!sameOrigin(request)) return respond("Forbidden", 403, "text/plain; charset=utf-8");
   const form = await request.formData();
   const ip = clientIp(request);
+
+  if (form.has("code")) {
+    const result = await consumeCode({
+      db: env.DB,
+      owner,
+      rawEmail: form.get("email"),
+      rawCode: form.get("code"),
+      ip,
+      now,
+    });
+    if (result.kind === "ok") {
+      const to = result.memberId === null ? "home" : "team";
+      return redirect(`/${slug}/${to}`, 303, { "Set-Cookie": result.cookie });
+    }
+    const typed = form.get("email");
+    const email = typeof typed === "string" ? typed : "";
+    if (result.kind === "limited")
+      return signInForm(slug, TOO_MANY, 429, { email, codeFirst: true });
+    return signInForm(
+      slug,
+      "That code didn't work. Check the newest email, or ask for a new one.",
+      400,
+      { email, codeFirst: true },
+    );
+  }
 
   if (form.has("token")) {
     const result = await consumeToken({ db: env.DB, owner, rawToken: form.get("token"), ip, now });
@@ -377,13 +420,18 @@ async function handleSignIn(
       return respond(
         page(
           "Sign in",
-          html`<h1>Local development</h1><p>Email isn't configured here, so here's the link:</p><p><a href="${result.link}">Sign in</a></p>`,
+          html`<h1>Local development</h1><p>Email isn't configured here, so here's the link:</p><p><a href="${result.link}">Sign in</a></p><p>Or the code: ${result.code}</p>`,
         ),
         200,
         HTML,
       );
-    default:
-      return signInForm(slug, LINK_SENT);
+    default: {
+      const typed = form.get("email");
+      return signInForm(slug, LINK_SENT, 200, {
+        email: typeof typed === "string" ? typed.trim() : "",
+        codeFirst: true,
+      });
+    }
   }
 }
 
@@ -1294,6 +1342,19 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
   const route = profileRoute(url.pathname);
   if (route === null) {
+    // A link copied out of a message often drags the sentence's punctuation along:
+    // "/jerry/signin." or "/jerry)". Send those to the real page instead of a 404.
+    const trimmed = url.pathname.replace(/(?:[.,;:!?)\]'"*]|%20|%22|%27|%29|%5D)+$/i, "");
+    if (isRead && trimmed !== url.pathname) {
+      const fixed = trimmed === "/privacy" ? trimmed : profileRoute(trimmed);
+      if (fixed !== null) {
+        const to = typeof fixed === "string" ? fixed : canonicalPath(fixed);
+        return new Response(null, {
+          status: 301,
+          headers: { ...SECURITY_HEADERS, Location: `${to}${url.search}` },
+        });
+      }
+    }
     return isRead ? notFound() : respond("Method not allowed", 405, "text/plain; charset=utf-8");
   }
   if (!isRead && !(request.method === "POST" && POST_PAGES.has(route.page))) {
