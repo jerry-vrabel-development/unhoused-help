@@ -26,7 +26,7 @@ export async function exportData(
   return {
     exported_at: new Date(now).toISOString(),
     about:
-      "Everything unhoused-help.app stores for this page and its support team. The photo file itself isn't included; its description is.",
+      "Everything unhoused-help.app stores for this page and its support team. The photo and résumé files themselves aren't included; the photo's description is.",
     profile,
     needs: await all(
       db,
@@ -77,9 +77,9 @@ export async function deleteProfile(
   profileId: string,
 ): Promise<void> {
   const photo = await db
-    .prepare("SELECT photo_key FROM profiles WHERE id = ?")
+    .prepare("SELECT photo_key, resume_key FROM profiles WHERE id = ?")
     .bind(profileId)
-    .first<{ photo_key: string | null }>();
+    .first<{ photo_key: string | null; resume_key: string | null }>();
   const tables = [
     "member_badges",
     "claims",
@@ -97,6 +97,7 @@ export async function deleteProfile(
     db.prepare("DELETE FROM profiles WHERE id = ?").bind(profileId),
   ]);
   if (photo?.photo_key != null && photos !== undefined) await photos.delete(photo.photo_key);
+  if (photo?.resume_key != null && photos !== undefined) await photos.delete(photo.resume_key);
 }
 
 export function renderYourData(opts: { slug: string; nav: RawHtml; error: string | null }): string {

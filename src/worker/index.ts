@@ -66,6 +66,7 @@ import {
 import { renderPrivacyPage } from "./privacy.js";
 import { DELETED_HTML, deleteProfile, exportData, renderYourData } from "./yourdata.js";
 import { loadPhoto, photoNotice, renderPhotoBox, savePhoto, servePhoto } from "./photo.js";
+import { loadResumeKey, renderResumeBox, resumeNotice, saveResume, serveResume } from "./resume.js";
 import { PHOTO_LIMITS } from "../core/photo.js";
 import {
   type DmDraft,
@@ -218,6 +219,7 @@ type Page =
   | "photo"
   | "data"
   | "share"
+  | "resume.pdf"
   | "manifest.webmanifest"
   | "icon-180.png"
   | "icon-192.png"
@@ -241,6 +243,7 @@ const SUBPAGES: ReadonlySet<string> = new Set([
   "photo",
   "data",
   "share",
+  "resume.pdf",
   "manifest.webmanifest",
   "icon-180.png",
   "icon-192.png",
@@ -876,6 +879,11 @@ async function handleEdit(
         current: photo,
         enabled: env.PHOTOS !== undefined,
         notice: photoNotice,
+      })}${renderResumeBox({
+        slug: data.slug,
+        hasResume: (await loadResumeKey(env.DB, data.profileId)) !== null,
+        enabled: env.PHOTOS !== undefined,
+        notice: resumeNotice(url.searchParams.get("resume")),
       })}`,
     };
   };
@@ -932,6 +940,16 @@ async function handleEdit(
       now,
     });
     return redirect(`/${data.slug}/about?photo=${result}#photo-h`);
+  }
+  if (section === "about" && (op === "resume" || op === "resume-off")) {
+    const result = await saveResume({
+      db: env.DB,
+      files: env.PHOTOS,
+      profileId: data.profileId,
+      form,
+      now,
+    });
+    return redirect(`/${data.slug}/about?resume=${result}#resume-h`);
   }
   if (section === "about" && (op === "avatar" || op === "avatar-off")) {
     const result = await saveAvatar(env.DB, data.profileId, form);
@@ -1469,6 +1487,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     );
   }
 
+  if (route.page === "resume.pdf") {
+    return (await serveResume(env.DB, env.PHOTOS, route.slug)) ?? notFound();
+  }
   if (route.page === "photo") {
     return (await servePhoto(env.DB, env.PHOTOS, route.slug, SECURITY_HEADERS)) ?? notFound();
   }

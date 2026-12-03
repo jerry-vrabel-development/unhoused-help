@@ -57,7 +57,12 @@ function section(title: string, id: string, links: readonly Link[]): RawHtml | n
 export function renderProfilePage(view: ProfileView, pageUrl: string): string {
   const { profile, needs, links } = view;
   const give = links.filter(isPaymentLink);
-  const work = links.filter((l) => l.kind === "resume" || l.kind === "portfolio");
+  const work = [
+    ...(profile.hasResume === true
+      ? [{ kind: "resume" as const, label: "My résumé (PDF)", url: `/${profile.slug}/resume.pdf` }]
+      : []),
+    ...links.filter((l) => l.kind === "resume" || l.kind === "portfolio"),
+  ];
   const more = links.filter((l) => l.kind === "other");
   const updated = lastUpdated(view);
   const jobEmail = profile.workEmail ?? profile.contactEmail;

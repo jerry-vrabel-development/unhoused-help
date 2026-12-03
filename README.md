@@ -121,6 +121,10 @@ Every badge has a name and a reason in words; the symbol is decoration only.
 
 Until a page has an open need, an avatar or photo, and its first supporter, its owner's Home starts with **Getting started**: those three steps plus an optional fourth, adding a way to give money. That one notes that Venmo, Cash App, GoFundMe and Stripe usually need ID and a bank account or card. Every step is worked out from what's already on the page (`src/core/firststeps.ts`), so nothing extra is stored. Each says **Done**, **To do** or **Optional** in words and links to where to do it. The list goes away when the required steps are done.
 
+## Résumé
+
+A page owner can upload a résumé PDF (up to 2 MB) on the Profile tab. It's stored in R2 next to photos (`resume_key`, migration 0020), shows as **My résumé (PDF)** under "Help me find work", and is served at `/<slug>/resume.pdf` as `application/pdf` with `nosniff`, so it's only ever handled as a PDF. The upload checks for a real PDF (the `%PDF-` header and an end-of-file marker) but stores it as uploaded. Stripping a PDF's metadata properly needs a full PDF library and more time than a Worker request has, so the form tells owners to take their phone number and home address out first. Replacing or removing it deletes the old file, and deleting the page deletes it too.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
