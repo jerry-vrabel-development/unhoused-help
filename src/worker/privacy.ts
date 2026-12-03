@@ -43,10 +43,10 @@ export function renderPrivacyPage(): string {
 
 <h2>If you have a page</h2>
 <ul>
-<li>We store what you put on it: your name, intro, neighborhood, contact email, needs, links, and your avatar or photo. Your sign-in email is never shown.</li>
+<li>We store what you put on it: your name, intro, neighborhood, contact email, needs, links, your avatar or photo, and a résumé if you add one. Your sign-in email is never shown.</li>
 <li>Photos have their location and camera data removed before they're saved. What's visible in the picture stays, so check the background.</li>
 <li><strong>Download a copy</strong> of everything on your page and team at any time, from Home, under "Your data".</li>
-<li><strong>Delete your page</strong> from the same place. Your needs, team, messages, cards and photo are deleted right away, and everyone is signed out.</li>
+<li><strong>Delete your page</strong> from the same place. Your needs, team, messages, cards, photo and résumé are deleted right away, and everyone is signed out.</li>
 </ul>
 
 <h2>How long things are kept</h2>

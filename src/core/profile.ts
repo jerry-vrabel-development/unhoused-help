@@ -29,6 +29,8 @@ export interface Profile {
   avatar?: Avatar | null;
   /** A photo, shown instead of the avatar. Its size is the upright size. */
   photo?: ProfilePhoto | null;
+  /** A résumé PDF is uploaded (served at /<slug>/resume.pdf). */
+  hasResume?: boolean;
 }
 
 export interface Need {
@@ -100,6 +102,7 @@ export function parseProfileRow(row: Row): Profile | null {
     updatedOn,
     avatar: parseAvatar(row.avatar),
     photo: parsePhotoColumns(row),
+    hasResume: str(row, "resume_key") !== null,
   };
 }
 
