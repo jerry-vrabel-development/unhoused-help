@@ -83,6 +83,51 @@ describe("cleaning photos", () => {
     ).toBe("Choose a photo first.");
   });
 
+  it("handles the JPEG kinds phones and editors make: progressive, restart markers", () => {
+    const r = cleanPhoto(fixture("progressive.jpg"));
+    expect(r.ok && r.photo).toMatchObject({
+      type: "image/jpeg",
+      width: 40,
+      height: 24,
+      orientation: 8,
+    });
+    // Still progressive (SOF2), with its restart markers, and no EXIF but our own orientation.
+    const out = r.ok ? r.photo.bytes : new Uint8Array();
+    expect(text(out)).toContain("\xff\xc2");
+    expect(text(out)).toMatch(/\xff[\xd0-\xd7]/);
+    expect(text(out).split("Exif").length - 1).toBe(1);
+    expect(text(out)).toContain(text(orientationSegment(8)));
+  });
+
+  it("reads orientation from little-endian EXIF too, and treats EXIF without it as upright", () => {
+    const none = cleanPhoto(fixture("no-orientation.jpg"));
+    expect(none.ok && none.photo.orientation).toBe(1);
+    expect(none.ok && text(none.photo.bytes)).not.toContain("NO-ORIENT-MARKER");
+    expect(none.ok && text(none.photo.bytes)).not.toContain("Exif");
+    // A little-endian ("II") EXIF block saying orientation 3, put into a plain JPEG.
+    const tiff = [
+      0x49, 0x49, 0x2a, 0x00, 0x08, 0, 0, 0, 0x01, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0, 0, 0,
+      0x03, 0x00, 0, 0, 0, 0, 0, 0,
+    ];
+    const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const app1 = [0xff, 0xe1, 0x00, body.length + 2, ...body];
+    const plain = fixture("plain.jpg");
+    const withExif = new Uint8Array([...plain.subarray(0, 2), ...app1, ...plain.subarray(2)]);
+    const r = cleanPhoto(withExif);
+    expect(r.ok && r.photo.orientation).toBe(3);
+  });
+
+  it("refuses an image too large to draw safely, whatever the file size", () => {
+    // Same small file, but its frame header claims 9000 × 8 pixels: an "image bomb".
+    const bytes = new Uint8Array(fixture("plain.jpg"));
+    let i = 2;
+    while (i < bytes.length && !(bytes[i] === 0xff && bytes[i + 1] === 0xc0)) i++;
+    expect(i).toBeLessThan(bytes.length);
+    bytes[i + 7] = 9000 >> 8;
+    bytes[i + 8] = 9000 & 0xff;
+    expect(cleanPhoto(bytes).ok).toBe(false);
+  });
+
   it("knows the upright size", () => {
     expect(displaySize({ width: 12, height: 8, orientation: 6 })).toEqual({ width: 8, height: 12 });
     expect(displaySize({ width: 12, height: 8, orientation: 3 })).toEqual({ width: 12, height: 8 });
