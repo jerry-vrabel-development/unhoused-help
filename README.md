@@ -117,6 +117,10 @@ Badges are private between two people: a helper sees their own in **Your badges*
 
 Every badge has a name and a reason in words; the symbol is decoration only.
 
+## Getting started, for a new page owner
+
+Until a page has an open need, an avatar or photo, and its first supporter, its owner's Home starts with **Getting started**: those three steps plus an optional fourth, adding a way to give money. That one notes that Venmo, Cash App, GoFundMe and Stripe usually need ID and a bank account or card. Every step is worked out from what's already on the page (`src/core/firststeps.ts`), so nothing extra is stored. Each says **Done**, **To do** or **Optional** in words and links to where to do it. The list goes away when the required steps are done.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states

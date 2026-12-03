@@ -2,6 +2,8 @@ import { installBox } from "./install.js";
 import { type RawHtml, html } from "../core/html.js";
 import { ownerFirstName } from "../core/thread.js";
 import { page } from "./layout.js";
+import { type FirstStep, firstSteps, showFirstSteps } from "../core/firststeps.js";
+import { LINK_RULES } from "../core/links.js";
 
 /** The owner's Home tab: what's waiting for them, and their page at a glance. */
 
@@ -15,7 +17,17 @@ export interface HomeData {
   members: number;
   /** Private messages from members the owner hasn't read. */
   unread: number;
+  /** An avatar or a photo is set. */
+  hasPicture: boolean;
+  /** Payment links (Venmo, Cash App, GoFundMe, Stripe). */
+  givingLinks: number;
 }
+
+/** The payment link kinds, from the link rules (constants, safe to put in SQL). */
+const GIVING_KINDS = Object.entries(LINK_RULES)
+  .filter(([, rule]) => rule.payment)
+  .map(([kind]) => `'${kind}'`)
+  .join(", ");
 
 export async function loadHome(db: D1Database, profileId: string): Promise<HomeData | null> {
   const p = await db
@@ -32,7 +44,9 @@ export async function loadHome(db: D1Database, profileId: string): Promise<HomeD
            (SELECT COUNT(*) FROM needs WHERE profile_id = ?1 AND active = 1 AND done_on IS NULL) AS open,
            (SELECT COUNT(*) FROM needs WHERE profile_id = ?1 AND active = 1 AND done_on IS NOT NULL) AS met,
            (SELECT COUNT(*) FROM direct_messages d JOIN members m ON m.id = d.member_id AND m.status = 'active'
-              WHERE d.profile_id = ?1 AND d.from_owner = 0 AND d.read_at IS NULL) AS unread`,
+              WHERE d.profile_id = ?1 AND d.from_owner = 0 AND d.read_at IS NULL) AS unread,
+           (SELECT avatar IS NOT NULL OR photo_key IS NOT NULL FROM profiles WHERE id = ?1) AS picture,
+           (SELECT COUNT(*) FROM links WHERE profile_id = ?1 AND kind IN (${GIVING_KINDS})) AS giving`,
       )
       .bind(profileId),
     db
@@ -52,6 +66,8 @@ export async function loadHome(db: D1Database, profileId: string): Promise<HomeD
     openNeeds: c.open ?? 0,
     metNeeds: c.met ?? 0,
     unread: c.unread ?? 0,
+    hasPicture: (c.picture ?? 0) === 1,
+    givingLinks: c.giving ?? 0,
     claimed: (claimed?.results ?? []).map((r) => ({
       label: String(r.label),
       name: String(r.display_name),
@@ -88,7 +104,9 @@ export function renderHome(opts: {
       html`<li><a href="${`/${slug}/team#needs-h`}"><strong>${c.name}</strong> is on ${c.label}</a><br><span class="meta">When it's done, tap "Mark met and thank ${c.name}".</span></li>`,
     );
   }
-  if (data.openNeeds === 0) {
+  const steps = firstSteps(data);
+  const starting = showFirstSteps(steps);
+  if (data.openNeeds === 0 && !starting) {
     todo.push(
       html`<li><a href="${`/${slug}/edit`}">Your page has no open needs</a><br><span class="meta">Add what would help right now.</span></li>`,
     );
@@ -97,6 +115,7 @@ export function renderHome(opts: {
   return page(
     "Home",
     html`<h1>Hi ${name}</h1>
+${starting ? renderFirstSteps(slug, steps) : null}
 <section aria-labelledby="todo-h">
 <h2 id="todo-h">Waiting for you</h2>
 ${todo.length === 0 ? html`<p>Nothing right now.</p>` : html`<ul class="todo">${todo}</ul>`}
@@ -124,4 +143,21 @@ ${installBox()}
 <form method="post" action="${`/${slug}/signout`}"><button type="submit">Sign out</button> <button type="submit" name="all" value="1">Sign out on all devices</button></form>`,
     opts.nav,
   );
+}
+
+function renderFirstSteps(slug: string, steps: readonly FirstStep[]): RawHtml {
+  const required = steps.filter((s) => !s.optional);
+  const done = required.filter((s) => s.done).length;
+  return html`<section aria-labelledby="start-h" class="box" id="getting-started">
+<h2 id="start-h">Getting started</h2>
+<p>${String(done)} of ${String(required.length)} done. This list goes away once the first three are done.</p>
+<ol class="steps">${steps.map(
+    (s) =>
+      html`<li><strong>${s.done ? "Done" : s.optional ? "Optional" : "To do"}:</strong> ${
+        s.done
+          ? html`${s.label}<span aria-hidden="true"> ✓</span>`
+          : html`<a href="${`/${slug}/${s.path}`}">${s.label}</a>`
+      }<br><span class="meta">${s.hint}</span></li>`,
+  )}</ol>
+</section>`;
 }
