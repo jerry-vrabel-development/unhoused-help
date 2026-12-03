@@ -96,6 +96,12 @@ npm run invite -- --local # on your local dev database
 
 It prints a one-time link (good for 14 days) to send to the person. The site stores only a hash of it, with when it was made and when it expires, and nothing about who it's for. The link opens `/start`, where they choose their page's address, name, neighborhood and intro, a private sign-in email and a public contact email. The same safety checks as the editor apply, and a street address, time or routine is refused here. Creating the page and spending the invite happen in one transaction: an invite makes one page even if it's submitted twice at once, and a taken address keeps the invite for another try. A sign-in link then goes to their email, which proves it's theirs. Whoever sent the invite has no part in the page after that. Unused invites are deleted by the daily cleanup once they expire.
 
+## Sign-in codes, and links with punctuation stuck on
+
+Each sign-in email has a 6-digit code next to the link, for when opening the link would land in the wrong app (an installed iPhone web app opens email links in Safari). A code works only with the email it was sent to: the stored form is a hash of page, email and code (migration 0018), so the plain code is never kept. It works once, expires with the link in 15 minutes, and using either one uses up both. Wrong tries are limited to 5 per email (from any connection) on top of the per-connection limit, so guessing among a million codes gets nowhere.
+
+A link copied out of a message often drags punctuation along (`/jerry/signin.`). Paths ending in `. , ; : ! ? ) ] ' " *` or an encoded space or quote redirect to the real page instead of a 404.
+
 ## Accessibility checks
 
 CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states

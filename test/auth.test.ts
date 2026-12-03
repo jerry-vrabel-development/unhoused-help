@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   SESSION_COOKIE,
   clearedSessionCookie,
+  codeHash,
+  formatCode,
   isTokenShaped,
+  randomCode,
   randomToken,
+  readCode,
   readCookie,
   sessionCookie,
   sha256Hex,
@@ -56,14 +60,42 @@ describe("email helpers", () => {
     expect(normalizeEmail("  Jerry@Example.ORG ")).toBe("jerry@example.org");
   });
 
-  it("the sign-in email has the link, the page and the expiry", () => {
+  it("the sign-in email has the link, the code, the page and the expiry", () => {
     const m = signInEmail(
       "o@example.org",
       "unhoused-help.app/demo",
       "https://x/demo/signin?token=t",
+      "042917",
     );
     expect(m.subject).toBe("Your sign-in link for unhoused-help.app/demo");
     expect(m.text).toContain("https://x/demo/signin?token=t");
-    expect(m.text).toContain("expires in 15 minutes");
+    expect(m.text).toContain("with your email: 042 917");
+    expect(m.text).toContain("expire in 15 minutes");
+  });
+
+  it("codes are 6 digits, spread evenly, and forgive spaces and dashes when typed", () => {
+    const seen = new Set<string>();
+    const firstDigits = new Map<string, number>();
+    for (let i = 0; i < 3000; i++) {
+      const c = randomCode();
+      expect(c).toMatch(/^\d{6}$/);
+      seen.add(c);
+      firstDigits.set(c[0] ?? "", (firstDigits.get(c[0] ?? "") ?? 0) + 1);
+    }
+    expect(seen.size).toBeGreaterThan(2950); // almost never repeats
+    expect(firstDigits.size).toBe(10); // leading zeros happen too
+    expect(readCode(" 042 917 ")).toBe("042917");
+    expect(readCode("042-917")).toBe("042917");
+    for (const bad of ["", "04291", "0429170", "abcdef", null, 42917]) {
+      expect(readCode(bad)).toBeNull();
+    }
+    expect(formatCode("042917")).toBe("042 917");
+  });
+
+  it("a code's stored form depends on the page and the email", async () => {
+    const a = await codeHash("p1", "a@example.org", "123456");
+    expect(await codeHash("p1", "a@example.org", "123456")).toBe(a);
+    expect(await codeHash("p2", "a@example.org", "123456")).not.toBe(a);
+    expect(await codeHash("p1", "b@example.org", "123456")).not.toBe(a);
   });
 });

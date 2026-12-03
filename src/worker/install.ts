@@ -51,6 +51,6 @@ export function installBox(): RawHtml {
 <ol><li>Tap the ⋮ menu at the top right.</li><li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol>
 <h3>iPhone (Safari)</h3>
 <ol><li>Tap the Share button (a square with an arrow pointing up).</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li></ol>
-<p class="meta">On iPhone, sign in here in Safari before adding it, so the app starts signed in. Sign-in links from email always open in Safari, not in the app.</p>
+<p class="meta">On iPhone, links from email open in Safari, not in the app. To sign in inside the app, type the 6-digit code from the same email instead.</p>
 </details>`;
 }

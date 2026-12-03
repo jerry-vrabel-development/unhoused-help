@@ -2,9 +2,13 @@ import {
   LOGIN_TOKEN_TTL_MS,
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  CODE_TRIES_PER_EMAIL,
   clearedSessionCookie,
+  codeHash,
   isTokenShaped,
+  randomCode,
   randomToken,
+  readCode,
   readCookie,
   sessionCookie,
   sha256Hex,
@@ -73,7 +77,7 @@ export type LinkRequestResult =
   | { kind: "sent" } // also returned when the email doesn't match: never reveal ownership
   | { kind: "invalid" }
   | { kind: "limited" }
-  | { kind: "dev-link"; link: string };
+  | { kind: "dev-link"; link: string; code: string };
 
 /** The id of an approved (active) support team member with this email, or null. */
 export async function activeMemberId(
@@ -123,17 +127,24 @@ export async function requestLink(opts: {
 
   await db.prepare("DELETE FROM login_tokens WHERE expires_at < ?").bind(now).run();
   const token = randomToken();
+  const code = randomCode();
   await db
     .prepare(
-      "INSERT INTO login_tokens (token_hash, profile_id, email, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO login_tokens (token_hash, profile_id, email, expires_at, code_hash) VALUES (?, ?, ?, ?, ?)",
     )
-    .bind(await sha256Hex(token), owner.id, email, now + LOGIN_TOKEN_TTL_MS)
+    .bind(
+      await sha256Hex(token),
+      owner.id,
+      email,
+      now + LOGIN_TOKEN_TTL_MS,
+      await codeHash(owner.id, email, code),
+    )
     .run();
   const link = `${opts.signInUrl}?token=${token}`;
 
-  if (opts.send === null) return { kind: "dev-link", link };
+  if (opts.send === null) return { kind: "dev-link", link, code };
   try {
-    await opts.send(signInEmail(email, opts.pageAddress, link));
+    await opts.send(signInEmail(email, opts.pageAddress, link, code));
   } catch {
     // Never log the address or the link. The person can simply ask again.
     console.error("sign-in email failed to send");
@@ -180,9 +191,69 @@ export async function consumeToken(opts: {
     .bind(hash, owner.id, now)
     .first<{ email: string }>();
   if (used === null) return { kind: "expired" };
+  return startSession(db, owner, used.email, now);
+}
+
+/**
+ * Trades the 6-digit code from a sign-in email, with the email it went to, for a session.
+ * Codes are short, so wrong tries are limited per email as well as per connection.
+ */
+export async function consumeCode(opts: {
+  db: D1Database;
+  owner: ProfileOwner;
+  rawEmail: unknown;
+  rawCode: unknown;
+  ip: string;
+  now: number;
+}): Promise<ConsumeResult> {
+  const { db, owner, now } = opts;
+  if (
+    !(await allow(
+      db,
+      `signin-ip:${await sha256Hex(opts.ip)}`,
+      LIMITS.signInPerIpPerHour,
+      HOUR,
+      now,
+    ))
+  ) {
+    return { kind: "limited" };
+  }
+  const code = readCode(opts.rawCode);
+  if (typeof opts.rawEmail !== "string" || code === null) return { kind: "expired" };
+  const email = normalizeEmail(opts.rawEmail);
+  if (!isEmail(email)) return { kind: "expired" };
+  // Checked before looking, so guesses past the limit learn nothing.
+  if (
+    !(await allow(
+      db,
+      `code-email:${await sha256Hex(`${owner.id}:${email}`)}`,
+      CODE_TRIES_PER_EMAIL,
+      LOGIN_TOKEN_TTL_MS,
+      now,
+    ))
+  ) {
+    return { kind: "limited" };
+  }
+  const used = await db
+    .prepare(
+      "DELETE FROM login_tokens WHERE code_hash = ? AND profile_id = ? AND used_at IS NULL AND expires_at > ? RETURNING email",
+    )
+    .bind(await codeHash(owner.id, email, code), owner.id, now)
+    .first<{ email: string }>();
+  if (used === null) return { kind: "expired" };
+  return startSession(db, owner, used.email, now);
+}
+
+/** The email must still be the owner's, or an active member's. */
+async function startSession(
+  db: D1Database,
+  owner: ProfileOwner,
+  email: string,
+  now: number,
+): Promise<ConsumeResult> {
   let memberId: string | null = null;
-  if (used.email !== normalizeEmail(owner.ownerEmail)) {
-    memberId = await activeMemberId(db, owner.id, used.email);
+  if (email !== normalizeEmail(owner.ownerEmail)) {
+    memberId = await activeMemberId(db, owner.id, email);
     if (memberId === null) return { kind: "expired" };
   }
 

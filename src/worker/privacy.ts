@@ -50,7 +50,7 @@ export function renderPrivacyPage(): string {
 
 <h2>How long things are kept</h2>
 <ul>
-<li>Sign-in links: deleted when used, and they expire after 15 minutes.</li>
+<li>Sign-in links and codes: deleted when used, and they expire after 15 minutes. Only a scrambled form of each is stored.</li>
 <li>Staying signed in: up to 30 days, unless you sign out. "Sign out on all devices" ends every session at once.</li>
 <li>Limits that stop someone from flooding the site keep a scrambled form of the internet address or email for up to 2 days.</li>
 <li>Deleted data can stay in the database's automatic recovery history for up to 30 days. After that it's gone.</li>
