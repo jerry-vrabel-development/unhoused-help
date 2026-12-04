@@ -75,6 +75,8 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
 
   // Signed out.
   await grab("landing", "/");
+  await grab("landing, a name that can't be a page", "/?name=%3Cnope%3E");
+  await grab("not found", "/nobody-here");
   await grab("public page", "/demo");
   await grab("QR card sheet", "/demo/card");
   await grab("local help", "/demo/resources");

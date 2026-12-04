@@ -36,7 +36,7 @@ describe("worker basics", () => {
       const res = await get(path);
       expect(res.status, path).toBe(404);
       expect(res.headers.get("Content-Type")).toMatch(/text\/html/);
-      expect(await res.text()).toContain("<h1>Page not found</h1>");
+      expect(await res.text()).toContain("There's no page at this address");
     }
   });
 
@@ -297,8 +297,8 @@ describe("site root", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
     const body = await res.text();
-    expect(body).toContain("<h1>unhoused-help.app</h1>");
-    expect(body).toContain("unhoused-help.app/name");
+    expect(body).toContain('<h1 id="find-h">Got a card from someone?</h1>');
+    expect(body).toContain('<label for="find-name">Name from the card</label>');
     expect(body).not.toMatch(/<script/i);
   });
 });
