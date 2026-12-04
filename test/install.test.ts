@@ -123,4 +123,20 @@ describe("installing the app", () => {
     // The app's start page sends a member to their Team page.
     expect((await req("/demo/home")).headers.get("Location")).toBe("/demo/team");
   });
+
+  it("serves a tab icon at /favicon.ico, so browsers stop getting a 404", async () => {
+    const res = await req("/favicon.ico");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/png");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(pngSize(new Uint8Array(await res.arrayBuffer()))).toEqual([32, 32]);
+    expect((await req("/favicon.ico", {})).status).toBe(405);
+  });
+
+  it("pages outside a profile don't point at a manifest or icon that isn't there", async () => {
+    const html = await (await req("/start?invite=nope")).text();
+    expect(html).toContain("This invite link doesn't work");
+    expect(html).not.toContain('rel="manifest"');
+    expect(html).not.toContain('rel="apple-touch-icon"');
+  });
 });

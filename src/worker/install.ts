@@ -1,6 +1,6 @@
 import { type RawHtml, html } from "../core/html.js";
 import { ownerFirstName } from "../core/thread.js";
-import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
+import { ICON_32, ICON_180, ICON_192, ICON_512 } from "./icons.js";
 
 /**
  * Installing the signed-in area as an app on a phone's home screen. No JavaScript: the
@@ -14,6 +14,11 @@ export const ICONS: Readonly<Record<string, string>> = {
   "icon-192.png": ICON_192,
   "icon-512.png": ICON_512,
 };
+
+/** The browser-tab icon, served at /favicon.ico (as a PNG, which every current browser accepts). */
+export function faviconBytes(): Uint8Array {
+  return Uint8Array.from(atob(ICON_32), (c) => c.charCodeAt(0));
+}
 
 export function iconBytes(name: string): Uint8Array | null {
   if (!Object.hasOwn(ICONS, name)) return null;

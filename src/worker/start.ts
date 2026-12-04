@@ -149,6 +149,8 @@ export function renderExpiredInvite(): string {
 <p>It may have expired, or it was already used to set up a page. Invites work once and last 14 days.</p>
 <p>Ask the person who sent it for a new one. If you already set up your page, sign in from your page's address.</p>
 <p><a href="/privacy">Privacy</a></p>`,
+    null,
+    false,
   );
 }
 
@@ -164,6 +166,8 @@ export function renderCreated(opts: {
 ${opts.devLink === null ? null : html`<p>Local dev: <a href="${opts.devLink}">sign in</a></p>`}
 <p>The link works once and expires in 15 minutes. If it expires, ask for a new one at <a href="${`/${opts.slug}/signin`}">your sign-in page</a>.</p>
 <p><a href="${`/${opts.slug}`}">See your page</a> · <a href="/privacy">Privacy</a></p>`,
+    null,
+    false,
   );
 }
 
@@ -222,5 +226,7 @@ ${errors.length > 0 ? html`<p class="notice" role="alert">Please fix the highlig
 <button type="submit" class="primary">Create my page</button>
 </form>
 <p><a href="/privacy">What's stored and who can see it</a></p>`,
+    null,
+    false,
   );
 }
