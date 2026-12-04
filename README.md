@@ -11,12 +11,14 @@ person #2 is a new row of data, not a rebuild.
 
 ## Status
 
-**Early.** Public profile pages work: needs in priority order, an "I can help with this" email on
-each one, offers, donation and job links, sharing, and printable QR cards (`/<name>/card`). The
-owner signs in by email link and edits needs, links, intro and the can't-take line from a phone at
-`/<name>/edit`. People can ask to join a support team (`/<name>/join`); the owner approves or
-declines each request, and approved members share a team page (`/<name>/team`) with the owner's
-updates, a thread, and claims ("I've got this") so nobody doubles up.
+**Live, with one page in real use (mine).** Public pages list needs in priority order with a way to
+act on each one, plus donation and job links, sharing, and printable QR cards (`/<name>/card`).
+Owners sign in with an email link or code and manage their page from a phone: needs, profile,
+photo or avatar, résumé, and a support team that people ask to join. Approved members get a team
+page with updates, a thread, private messages, claims ("I've got this") and thank-you cards. New
+pages are set up by invite (`npm run invite`). Owners can download or delete everything.
+
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Safety rules
 
@@ -36,10 +38,10 @@ These shape the design, not just the copy:
 
 ## Stack
 
-Cloudflare Workers, D1 (data) and R2 (photos, later), strict TypeScript. Public pages are plain
-server-rendered HTML with no JavaScript. Editing will sit behind Cloudflare Access for now; public
-sign-up would mean replacing that with our own sign-in, and the schema already records who owns
-each profile so that swap needs no data migration.
+Cloudflare Workers, D1 (data), R2 (photos and résumés), Cloudflare Email Service, and a nightly
+Cron Trigger for data cleanup; strict TypeScript. Every page is server-rendered HTML with no
+JavaScript, under a strict Content Security Policy. Sign-in is our own: single-use email links or
+6-digit codes, with sessions in a `__Host-` cookie.
 
 ## Layout
 
@@ -127,12 +129,13 @@ A page owner can upload a résumé PDF (up to 2 MB) on the Profile tab. It's sto
 
 ## Accessibility checks
 
-CI runs `npm run test:a11y` on every pull request and push. It renders 24 pages and states
+CI runs `npm run test:a11y` on every pull request and push. It renders 41 pages and states
 through the real Worker with a real local D1: public pages, sign-in, every signed-in tab for the
 owner and for a member, cards sealed and opened, and the error and "check before sending"
 states. Each one gets an [axe-core](https://github.com/dequelabs/axe-core) scan in Chromium on a
 360px phone and a laptop, in light and dark mode, against WCAG 2.0/2.1/2.2 A and AA. Any
-violation fails the build. Automated checks can't catch everything WCAG asks (whether a label
+violation fails the build. It also checks that every field marked as having a mistake shows a
+thick double border, a cue axe can't check. Automated checks can't catch everything WCAG asks (whether a label
 makes sense, whether the order is logical), so this complements testing by people with a screen
 reader and keyboard; it doesn't replace it.
 
