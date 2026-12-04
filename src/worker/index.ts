@@ -81,6 +81,7 @@ import {
 } from "./dm.js";
 import { type OwnerTab, memberNav, ownerNav } from "./nav.js";
 import {
+  CLAIM_ALERTS_PER_DAY,
   claimNeed,
   loadActiveMembers,
   loadCardNeeds,
@@ -1055,8 +1056,6 @@ const BADGE_NOTICES: Readonly<Record<string, string>> = {
   taken: "Badge taken back.",
   none: "Nothing changed.",
 };
-
-export const CLAIM_ALERTS_PER_DAY = 20;
 
 /** Emails the owner's help address that someone has a need. Never throws; logs nothing personal. */
 async function alertOwnerOfClaim(

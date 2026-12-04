@@ -8,6 +8,9 @@ import { THANKS_LIMITS, newCard } from "./thanks.js";
 import { forgetConversation } from "./dm.js";
 import type { Viewer } from "./thread.js";
 
+/** Most claim alerts emailed to one page owner a day. */
+export const CLAIM_ALERTS_PER_DAY = 20;
+
 /** Claims: "I've got this" on an open need, so the support team doesn't double up. */
 
 export const MAX_OPEN_CLAIMS = 5;

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type Env, CLAIM_ALERTS_PER_DAY, handle } from "../src/worker/index.js";
+import { CLAIM_ALERTS_PER_DAY } from "../src/worker/claims.js";
+import { type Env, handle } from "../src/worker/index.js";
 import { makeDb } from "./helpers/db.js";
 
 const ORIGIN = "https://unhoused-help.app";
