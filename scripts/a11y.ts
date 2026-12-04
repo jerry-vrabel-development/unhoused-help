@@ -206,6 +206,11 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
   return { pages, dispose };
 }
 
+/** The one browser function the border check needs; this script isn't type-checked with the DOM. */
+interface BrowserStyle {
+  getComputedStyle(el: unknown): { borderTopStyle: string };
+}
+
 const VIEWPORTS = [
   { label: "phone", width: 360, height: 740 },
   { label: "laptop", width: 1280, height: 900 },
@@ -241,6 +246,25 @@ async function main(): Promise<void> {
                 `    ${node.target.join(" ")}  ${node.failureSummary?.split("\n")[1] ?? ""}`,
               );
             }
+          }
+          // A field with a mistake gets a thick double border, so the cue isn't color alone and
+          // doesn't rely on reading the message. axe can't check this; a stray CSS rule once hid it.
+          const plainBorders: string[] = await page.$$eval(
+            "[aria-invalid=true]",
+            (els: { id: string; tagName: string }[]) =>
+              els
+                .filter(
+                  (el) =>
+                    (globalThis as unknown as BrowserStyle).getComputedStyle(el).borderTopStyle !==
+                    "double",
+                )
+                .map((el) => el.id || el.tagName.toLowerCase()),
+          );
+          for (const id of plainBorders) {
+            failures++;
+            console.error(
+              `✗ ${p.name} [${vp.label}, ${scheme}] #${id}: invalid field without a double border`,
+            );
           }
           await context.close();
         }

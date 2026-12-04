@@ -56,7 +56,8 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .field { margin: 0 0 .875rem; }
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea { width: 100%; font: inherit; padding: .625rem; border: 2px solid var(--fg); border-radius: .5rem; background: var(--bg); color: var(--fg); }
 textarea { resize: vertical; }
-[aria-invalid=true] { border-width: 4px; border-style: double; }
+/* As specific as the input rule above, or that rule wins and the cue never shows. */
+input[aria-invalid=true]:not([type=checkbox]):not([type=radio]):not([type=hidden]), select[aria-invalid=true], textarea[aria-invalid=true] { border-width: 4px; border-style: double; }
 .msg { margin: .375rem 0 0; }
 .msg span { display: block; }
 .check { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; min-height: 2.75rem; }
