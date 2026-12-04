@@ -98,8 +98,12 @@ form.sealed .for { display: block; font-size: .9375rem; font-weight: 400; margin
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */
-/** A page. `nav` (the signed-in tabs) goes above the content, never pinned over it. */
-export function page(title: string, body: RawHtml, nav: RawHtml | null = null): string {
+/**
+ * A page. `nav` (the signed-in tabs) goes above the content, never pinned over it.
+ * `app` links the profile's manifest and home-screen icon, which live under /slug/; pages
+ * outside a profile (like /start) set it to false, or the browser asks for files that aren't there.
+ */
+export function page(title: string, body: RawHtml, nav: RawHtml | null = null, app = true): string {
   return toString(html`<!doctype html>
 <html lang="en">
 <head>
@@ -107,9 +111,7 @@ export function page(title: string, body: RawHtml, nav: RawHtml | null = null): 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="robots" content="noindex">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<meta name="theme-color" content="#0f766e">
+${app ? raw('<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">\n') : null}<meta name="theme-color" content="#0f766e">
 <style>${raw(STYLES)}</style>
 </head>
 <body>${nav === null ? null : html`<a class="skip" href="#content">Skip to content</a>${nav}`}<main id="content">${body}</main></body>

@@ -52,7 +52,7 @@ import { THREAD_LIMITS, claimAlertEmail, ownerFirstName } from "../core/thread.j
 import { loadHome, renderHome, teamWaiting } from "./home.js";
 import { loadResources, renderResources } from "./resources.js";
 import { loadAvatar, renderAvatarPicker, saveAvatar } from "./avatar.js";
-import { iconBytes, manifest } from "./install.js";
+import { faviconBytes, iconBytes, manifest } from "./install.js";
 import { cleanup } from "./cleanup.js";
 import {
   inviteIsValid,
@@ -1362,6 +1362,17 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/privacy") {
     if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
     return respond(renderPrivacyPage(), 200, HTML, PUBLIC_CACHE);
+  }
+
+  if (url.pathname === "/favicon.ico") {
+    if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
+    return new Response(faviconBytes(), {
+      headers: {
+        ...SECURITY_HEADERS,
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
   }
 
   if (url.pathname === "/" || url.pathname === "/health") {
