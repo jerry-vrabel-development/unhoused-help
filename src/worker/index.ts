@@ -117,6 +117,7 @@ import {
   renderEditor,
   saveEditor,
 } from "./editor.js";
+import { findPage, renderFront, renderNotFound } from "./front.js";
 import { page } from "./layout.js";
 import { renderProfilePage } from "./render.js";
 import { loadProfile } from "./store.js";
@@ -178,29 +179,7 @@ function redirect(location: string, status = 303, extra: Record<string, string> 
   });
 }
 
-const NOT_FOUND_HTML = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page not found</title></head>
-<body><main><h1>Page not found</h1><p>Check the link on the card and try again.</p></main></body>
-</html>`;
-
-const notFound = () => respond(NOT_FOUND_HTML, 404, "text/html; charset=utf-8");
-
-/** The site root: for anyone who trims the link on a card down to the domain. */
-const HOME_HTML = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>unhoused-help.app</title>
-<meta name="description" content="One link that tells people exactly how to help someone who is unhoused.">
-<style>body{margin:0;font:1.0625rem/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto;padding:1.25rem 1rem}h1{font-size:1.5rem}</style></head>
-<body><main>
-<h1>unhoused-help.app</h1>
-<p>Each page here belongs to one person who is unhoused. It lists what actually helps them right now, most needed first, with a way to act on each item.</p>
-<p>If someone gave you a card, the full address is on it, like <strong>unhoused-help.app/name</strong>.</p>
-<p>No location is ever shown beyond a neighborhood, and pages have no tracking.</p>
-</main></body>
-</html>`;
+const notFound = () => respond(renderNotFound(), 404, "text/html; charset=utf-8");
 
 type Page =
   | "profile"
@@ -1377,9 +1356,14 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/" || url.pathname === "/health") {
     if (!isRead) return respond("Method not allowed", 405, "text/plain; charset=utf-8");
-    return url.pathname === "/"
-      ? respond(HOME_HTML, 200, HTML, PUBLIC_CACHE)
-      : respond("ok", 200, "text/plain; charset=utf-8");
+    if (url.pathname === "/health") return respond("ok", 200, "text/plain; charset=utf-8");
+    const typed = url.searchParams.get("name");
+    if (typed === null || typed.trim() === "")
+      return respond(renderFront(), 200, HTML, PUBLIC_CACHE);
+    const found = findPage(typed.slice(0, 200));
+    return found.kind === "go"
+      ? redirect(`/${found.slug}`)
+      : respond(renderFront(found.typed), 400, HTML);
   }
 
   const cardMatch = /^\/t\/([A-Za-z0-9_-]{43})$/.exec(url.pathname);

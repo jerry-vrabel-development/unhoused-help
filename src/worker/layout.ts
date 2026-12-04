@@ -1,6 +1,6 @@
 import { type RawHtml, html, raw, toString } from "../core/html.js";
 
-const STYLES = `
+export const STYLES = `
 :root { color-scheme: light dark; --fg: #111; --bg: #fff; --muted: #4a4a4a; --line: #c8c8c8; --link: #0b4fb3; }
 @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f2; --bg: #121212; --muted: #c4c4c4; --line: #555; --link: #9cc3ff; } }
 * { box-sizing: border-box; }
