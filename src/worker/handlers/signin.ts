@@ -13,6 +13,10 @@ import { page } from "../layout.js";
 import { isLocalHost, publicUrl } from "../urls.js";
 import { type Env, respond, HTML, redirect, mailer } from "../http.js";
 
+/**
+ * The sign-in page. After a link is sent, the code box comes first: in the installed app on an
+ * iPhone, links open in Safari instead, so typing the code is how to sign in there.
+ */
 export function signInForm(
   slug: string,
   message: string | null,
@@ -49,10 +53,19 @@ ${opts.codeFirst === true ? html`${codeForm}${linkForm}` : html`${linkForm}${cod
   );
 }
 
+/**
+ * Shown whether or not the email belongs to the page, so the form can't be used to find out who
+ * owns a page or who's on its team.
+ */
 export const LINK_SENT =
   "If that email belongs to this page, a sign-in link and code are on their way. Check your inbox (and spam) in a minute. Open the link, or type the code below.";
+/** Shown when a sign-in rate limit is hit. */
 export const TOO_MANY = "Too many tries for now. Please wait a while and try again.";
 
+/**
+ * /signin. GET shows the form, or a confirm button for a link (see below). POST takes one of three
+ * things: a code, a link's token, or an email to send a new link and code to.
+ */
 export async function handleSignIn(
   request: Request,
   env: Env,

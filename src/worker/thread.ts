@@ -374,6 +374,7 @@ export async function deletePost(
   return r.meta.changes > 0;
 }
 
+/** Turns a member's update emails on or off. Updates still show on the team page either way. */
 export async function setEmailUpdates(
   db: D1Database,
   profileId: string,

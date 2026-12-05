@@ -106,6 +106,7 @@ export function drawCard(kind: NeedKind, hasNote: boolean, roll: number): Card {
   return commons[Math.floor(Math.max(0, r) * commons.length)] ?? (commons[0] as Card);
 }
 
+/** The card stored under a key, or null if that key isn't in the sets anymore. */
 export function cardByKey(key: string): Card | null {
   if (key === LEGENDARY.key) return LEGENDARY;
   for (const set of Object.values(CARD_SETS)) {

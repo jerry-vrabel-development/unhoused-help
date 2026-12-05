@@ -1,3 +1,9 @@
+/**
+ * The shapes of a page (profile, needs, links, photo) and how database rows become them. Links and
+ * need buttons are checked again on the way out, so a bad row in the database can't put an unsafe
+ * link on a page: the bad link is dropped and the rest still shows.
+ */
+
 import { type Avatar, parseAvatar } from "./avatar.js";
 import { validateNeedAction } from "./actions.js";
 import { toDateOnly } from "./dates.js";
@@ -139,6 +145,7 @@ export function parseLinkRow(row: Row): Link | null {
   return { kind, label, url: checked.url };
 }
 
+/** Venmo, Cash App and the like, which the page lists under "Give". */
 export function isPaymentLink(link: Link): boolean {
   return LINK_RULES[link.kind].payment;
 }

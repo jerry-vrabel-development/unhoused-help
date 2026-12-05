@@ -10,8 +10,10 @@ import { checkText } from "./safety.js";
 
 /** Dates on the page are local to the person. One zone for now; per-profile later. */
 export const DEFAULT_TIME_ZONE = "America/Chicago";
+/** Most needs one page can list. */
 export const MAX_NEEDS = 20;
 
+/** Today's date as YYYY-MM-DD in a time zone: what the "Updated" date on a need shows. */
 export function todayIn(timeZone: string, now: Date): string {
   // en-CA formats as YYYY-MM-DD.
   return new Intl.DateTimeFormat("en-CA", {
@@ -48,10 +50,18 @@ export interface FieldIssue {
   message: string;
 }
 
+/**
+ * The form field id for one part of a need. Issues name fields by this id, so the page can put each
+ * message next to its field (aria-describedby) and the tests can find it.
+ */
 export function needField(id: string | null, name: string): string {
   return `need-${id ?? "new"}-${name}`;
 }
 
+/**
+ * Length and safety issues for one field. A phone number (checkText's "block") becomes an error,
+ * which stops the save. Addresses, times and routines become warnings, which need "Save anyway".
+ */
 function textIssues(field: string, value: string, max: number | null): FieldIssue[] {
   const issues: FieldIssue[] = [];
   if (max !== null && value.length > max) {
@@ -76,6 +86,10 @@ export function keptNeeds(needs: readonly NeedInput[]): NeedInput[] {
   return needs.filter((n) => !n.remove && (n.id !== null || n.label.trim() !== ""));
 }
 
+/**
+ * Every rule for the intro, the can't-take line and the needs: required fields, lengths, the safety
+ * checks, and need buttons' links. Errors stop the save; warnings need confirming (see warningKey).
+ */
 export function checkEditor(profile: ProfileInput, needs: readonly NeedInput[]): FieldIssue[] {
   const issues: FieldIssue[] = [];
   if (profile.intro.trim() === "")
@@ -205,8 +219,10 @@ export interface StoredLink {
   url: string;
 }
 
+/** Most links one page can list. */
 export const MAX_LINKS = 12;
 
+/** The form field id for one part of a link; see needField. */
 export function linkField(id: string | null, name: string): string {
   return `link-${id ?? "new"}-${name}`;
 }
@@ -218,6 +234,10 @@ export function keptLinks(links: readonly LinkInput[]): LinkInput[] {
   );
 }
 
+/**
+ * Every rule for the page's links: required fields, lengths, the safety checks on the button text,
+ * and validateLink on the address (https only, and known sites must look like themselves).
+ */
 export function checkLinks(links: readonly LinkInput[]): FieldIssue[] {
   const issues: FieldIssue[] = [];
   const kept = keptLinks(links);
@@ -250,6 +270,7 @@ export function cleanLink(l: LinkInput): { kind: LinkKind; label: string; url: s
   return { kind, label: l.label.trim(), url: checked.ok ? checked.url : l.url.trim() };
 }
 
+/** Whether a link's saved values would change, so an unchanged page keeps its date. */
 export function linkChanged(stored: StoredLink, input: LinkInput): boolean {
   const c = cleanLink(input);
   return c.kind !== stored.kind || c.label !== stored.label || c.url !== stored.url;

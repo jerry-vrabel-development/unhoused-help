@@ -64,11 +64,23 @@ Both run in CI on every pull request, and both must pass.
 5. In the description, say what changed, why, and how you tested it, including on a phone if
    the change is something people see.
 
+## Comments
+
+- **Say why, not what.** The code says what it does; a comment says what a reader couldn't guess:
+  the safety reason, the attack it stops, the browser quirk it works around.
+- **Every file opens with a line or two** on what it holds.
+- **Anything at a security boundary gets a comment**: escaping (`core/html.ts`), sign-in
+  (`core/auth.ts`), the safety checks, link validation, and anything that stores personal data.
+- If a comment and the code disagree, the code wins. Fix the comment in the same change.
+
 ## How the code is laid out
 
 ```
 src/core/      rules with no database or network: needs, slugs, links, safety checks
-src/worker/    the Cloudflare Worker: routes, pages, storage
+src/worker/    the Cloudflare Worker: pages, storage, email
+  index.ts     the router only: every request starts here
+  handlers/    one file per area (sign-in, team, edit, ...): what each address does
+  http.ts      response helpers and security headers; routes.ts: which addresses exist
 migrations/    the D1 database schema, one numbered file per change
 test/          Vitest tests, run against a real local D1 database and R2 storage
 scripts/       the accessibility scan, the invite maker, the profile checker

@@ -1,3 +1,8 @@
+/**
+ * Thank-you cards the owner sends by email from the Needs tab, and the card page (/t/<id>) they link
+ * to. The helper's email is used once to send the card and is never stored.
+ */
+
 import { randomToken, sha256Hex } from "../core/auth.js";
 import {
   type Card,
@@ -245,6 +250,7 @@ export async function sendThanks(opts: {
   return { kind: "sent" };
 }
 
+/** Deletes one sent card. Scoped to this page, so a forged id from another page deletes nothing. */
 export async function deleteThanks(db: D1Database, profileId: string, op: string): Promise<void> {
   const m = /^delete:([A-Za-z0-9_-]{43})$/.exec(op);
   if (!m) return;
@@ -296,6 +302,10 @@ export interface CardView {
   profile: { slug: string; displayName: string };
 }
 
+/**
+ * A card for its private page (/t/<id>). The 256-bit id is the only key: anyone with the link can see
+ * it, and nobody can guess one.
+ */
 export async function loadCard(db: D1Database, id: string): Promise<CardView | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(id)) return null;
   const r = await db

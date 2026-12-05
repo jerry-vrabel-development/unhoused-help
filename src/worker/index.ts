@@ -46,6 +46,11 @@ export { publicUrl } from "./urls.js";
 // Tests and scripts import these from here, as they did before the split.
 export { type Env, MAIL_FROM, SECURITY_HEADERS } from "./http.js";
 
+/**
+ * Every request comes through here. Pages outside a profile first (/start, /privacy, /favicon.ico,
+ * /, /t/<card>), then /<slug>/<page>: fix the address's spelling with a redirect, check the method,
+ * then send signed-in pages through the session check and the rest to the public pages.
+ */
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const now = Date.now();

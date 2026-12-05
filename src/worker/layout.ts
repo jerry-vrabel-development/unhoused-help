@@ -1,3 +1,9 @@
+/**
+ * The shared page shell and styles for sign-in, the owner's tabs, the team pages and forms. The
+ * public profile page has its own, lighter shell (render.ts); the front page (front.ts) has its own
+ * shell built on these styles.
+ */
+
 import { type RawHtml, html, raw, toString } from "../core/html.js";
 
 export const STYLES = `

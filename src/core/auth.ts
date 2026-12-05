@@ -1,7 +1,13 @@
 /** Sign-in building blocks that don't touch the database or the network. */
 
+/** How long a sign-in link and code work: long enough to find the email, short enough to go stale. */
 export const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
+/** How long a sign-in lasts on one phone. "Sign out on all devices" ends it early. */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * The `__Host-` prefix makes the browser refuse this cookie unless it's Secure, has Path=/ and
+ * no Domain, so no other site or subdomain can set or overwrite it.
+ */
 export const SESSION_COOKIE = "__Host-uh_session";
 
 /** 32 random bytes, base64url: safe in URLs and cookies. */
@@ -12,6 +18,11 @@ export function randomToken(): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/**
+ * Tokens and codes are stored only as this hash. Someone who reads the database gets hashes,
+ * and a hash can't be used to sign in. Plain SHA-256 is enough here because tokens are 256 random
+ * bits: there's nothing to guess. (Codes are short; see codeHash.)
+ */
 export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -22,14 +33,20 @@ export function isTokenShaped(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
 }
 
+/**
+ * HttpOnly: page scripts can't read it (we ship none, but it's a backstop). Secure: https only.
+ * SameSite=Lax: other sites' forms don't send it; the same-origin check on every post backs this up.
+ */
 export function sessionCookie(token: string, maxAgeMs = SESSION_TTL_MS): string {
   return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${String(Math.floor(maxAgeMs / 1000))}; HttpOnly; Secure; SameSite=Lax`;
 }
 
+/** Tells the browser to delete the session cookie (signing out, leaving the team, deleting a page). */
 export function clearedSessionCookie(): string {
   return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 }
 
+/** One cookie's value from a Cookie header, or null. */
 export function readCookie(header: string | null, name: string): string | null {
   if (header === null) return null;
   for (const part of header.split(";")) {
@@ -92,7 +109,11 @@ export function readCode(raw: unknown): string | null {
   return /^\d{6}$/.test(digits) ? digits : null;
 }
 
-/** The stored form: a code only matches with its page and email. */
+/**
+ * The stored form: a code only matches with its page and email. A 6-digit code has only a million
+ * values, so this alone wouldn't stop guessing. What does: 5 wrong tries per email
+ * (CODE_TRIES_PER_EMAIL), a per-connection limit across emails, and the 15-minute expiry.
+ */
 export function codeHash(profileId: string, email: string, code: string): Promise<string> {
   return sha256Hex(`${profileId}:${email}:${code}`);
 }

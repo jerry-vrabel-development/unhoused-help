@@ -50,6 +50,7 @@ interface StoredPhoto {
   height: number;
 }
 
+/** The stored photo's details (no image bytes), or null if there's none. */
 export async function loadPhoto(db: D1Database, profileId: string): Promise<StoredPhoto | null> {
   const row = await db
     .prepare(
@@ -92,6 +93,11 @@ export function checkAlt(
   return { ok: true, alt };
 }
 
+/**
+ * Adds, replaces or removes the owner's photo. The upload is re-encoded by cleanPhoto
+ * (core/photo.ts), which strips location and camera data; only the cleaned copy is stored, under a
+ * random key, and the old file is deleted. The description is checked like any other page text.
+ */
 export async function savePhoto(opts: {
   db: D1Database;
   photos: R2Bucket | undefined;

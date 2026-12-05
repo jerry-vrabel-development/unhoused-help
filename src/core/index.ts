@@ -1,3 +1,8 @@
+/**
+ * Re-exports the core modules in one place. Nothing imports this file today (every module imports
+ * what it needs directly), so it's a candidate for removal.
+ */
+
 export * from "./needs.js";
 export * from "./slug.js";
 export * from "./links.js";

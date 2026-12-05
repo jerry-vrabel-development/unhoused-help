@@ -7,6 +7,10 @@ import { page } from "../layout.js";
 import { publicUrl } from "../urls.js";
 import { type Env, respond, HTML, notFound, mailer } from "../http.js";
 
+/**
+ * /join: the form to ask to join a page's support team. The owner is emailed; the person asking
+ * never is, so the form can't be used to send mail to someone else.
+ */
 export async function handleJoin(
   request: Request,
   env: Env,

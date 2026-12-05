@@ -64,6 +64,11 @@ const NEED_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type ClaimResult = "claimed" | "taken" | "limit" | "gone";
 
+/**
+ * A member says "I've got this". One claimer per need: two members tapping at once still make one
+ * claim (the insert does nothing on conflict). A member can hold MAX_OPEN_CLAIMS at a time. "gone"
+ * means the need was met, hidden or removed; "taken" means someone else has it.
+ */
 export async function claimNeed(
   db: D1Database,
   profileId: string,

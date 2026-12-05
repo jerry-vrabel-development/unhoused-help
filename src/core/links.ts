@@ -32,6 +32,11 @@ export function isLinkKind(value: unknown): value is LinkKind {
 
 export type LinkResult = { ok: true; url: string } | { ok: false; reason: string };
 
+/**
+ * The only gate between an address someone typed and an href on a page: https only, no username or
+ * password, and a link of a known kind (Venmo, Cash App, ...) must be on that site's own domain, so a
+ * look-alike can't pose as one. Returns the address normalized.
+ */
 export function validateLink(kind: unknown, rawUrl: unknown): LinkResult {
   if (!isLinkKind(kind)) return { ok: false, reason: "Unknown link type." };
   if (typeof rawUrl !== "string" || rawUrl.trim() === "") {

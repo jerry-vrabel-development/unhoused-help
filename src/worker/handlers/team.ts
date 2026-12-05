@@ -75,6 +75,7 @@ export async function handleMemberOp(
   return redirect(`/${owner.slug}/team?team=${ok ? "welcomed" : "not-sent"}#team`);
 }
 
+/** Notices for ?done=… on the team page, after a post, claim, card or email setting. */
 export const POST_NOTICES: Readonly<Record<string, string>> = {
   posted: "Posted.",
   deleted: "Deleted.",
@@ -89,6 +90,7 @@ export const POST_NOTICES: Readonly<Record<string, string>> = {
   "card-limit": "That's a lot of cards today. Try again tomorrow.",
 };
 
+/** Notices for ?badge=… after the owner gives or takes back a badge. */
 export const BADGE_NOTICES: Readonly<Record<string, string>> = {
   given: "Badge given. They'll see it on their team page.",
   taken: "Badge taken back.",

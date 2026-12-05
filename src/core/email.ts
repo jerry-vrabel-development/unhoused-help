@@ -1,3 +1,7 @@
+/**
+ * Checking and normalizing email addresses, so the same person always matches themselves.
+ */
+
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
 
 export function isEmail(value: unknown): value is string {

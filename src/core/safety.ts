@@ -79,6 +79,7 @@ function collect(
   return issues;
 }
 
+/** Every issue in one piece of text. The editor runs this on each field before saving. */
 export function checkText(text: string): SafetyReport {
   const issues: SafetyIssue[] = [];
 
