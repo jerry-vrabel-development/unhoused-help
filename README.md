@@ -6,8 +6,7 @@ People often want to help but don't know what's actually needed. Each person get
 `unhoused-help.app/<name>`, with their current needs in priority order, donation links, resume and
 portfolio links, and an email address. They can hand out a printed QR card that points to it.
 
-I'm user #1: I'm a developer, unhoused in Rogers Park, Chicago, with my dog Bash. It's built so
-person #2 is a new row of data, not a rebuild.
+It's built for many people: each new page is a new row of data, not a rebuild.
 
 ## Status
 

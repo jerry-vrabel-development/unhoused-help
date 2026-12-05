@@ -108,7 +108,7 @@ export function renderFront(bad: string | null = null): string {
 <p>Pages are set up by invite. Once it's set up, a page belongs to its owner: nobody else can see their sign-in or change what it says.</p>
 
 <h2>Help build it</h2>
-<p>This is free, open-source software, built by Jerry Vrabel, a developer who is unhoused in Chicago and has <a href="/jerry">page #1</a>. You don't have to write code to help.</p>
+<p>This is free, open-source software, built by Jerry Vrabel. You don't have to write code to help.</p>
 <ul class="never">
 <li><a href="${`${REPO}/issues`}">Tell us what was confusing</a> when you used a page, especially on an older phone or with a screen reader.</li>
 <li><a href="${`${REPO}/blob/main/CONTRIBUTING.md`}">Fix or build something</a>: how the code is laid out, how to run it, and how changes get in.</li>
