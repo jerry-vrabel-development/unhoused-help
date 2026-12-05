@@ -10,7 +10,6 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
-      exclude: ["src/core/index.ts"],
       // Just under what the suite reaches (Dec 3, 2026), so coverage can only go up.
       thresholds: { lines: 99, functions: 100, branches: 91, statements: 97 },
     },
