@@ -69,6 +69,10 @@ export async function allow(
   return true;
 }
 
+/**
+ * The visitor's IP, as Cloudflare reports it. Used only for rate limits, and stored only as a hash.
+ * "unknown" happens only off Cloudflare (local tests), where all requests share one bucket.
+ */
 export function clientIp(request: Request): string {
   return request.headers.get("CF-Connecting-IP") ?? "unknown";
 }

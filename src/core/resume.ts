@@ -4,13 +4,14 @@
  * The file is stored as uploaded. Rewriting a PDF to strip its metadata takes a full PDF
  * library and more time than a Worker request has, so instead the upload form tells the
  * owner to remove personal details first, and the file is served so it can't run anything
- * on this site (see the worker's servePdf).
+ * on this site (see serveResume in worker/resume.ts).
  */
 
 export const RESUME_LIMITS = { bytes: 2 * 1024 * 1024 } as const;
 
 export type ResumeCheck = { ok: true } | { ok: false; reason: "empty" | "too-big" | "not-pdf" };
 
+/** Whether the bytes are a PDF we'll store. It doesn't remove anything from the file (see above). */
 export function checkPdf(bytes: Uint8Array): ResumeCheck {
   if (bytes.length === 0) return { ok: false, reason: "empty" };
   if (bytes.length > RESUME_LIMITS.bytes) return { ok: false, reason: "too-big" };

@@ -10,6 +10,10 @@
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * How long the nightly cleanup keeps things. Rate-limit counters hold hashed IPs and emails, so they
+ * go after 2 days (longer than any limit's window). Join requests nobody answered go after 30 days.
+ */
 export const CLEANUP = {
   rateLimitKeepMs: 2 * DAY,
   pendingJoinKeepMs: 30 * DAY,
@@ -23,6 +27,11 @@ export interface CleanupCounts {
   invites: number;
 }
 
+/**
+ * Runs daily (the Cron Trigger in wrangler.jsonc). Deletes expired sessions, used or expired sign-in
+ * links, old rate-limit counters, unanswered join requests and expired invites. Personal data isn't
+ * kept longer than it's useful.
+ */
 export async function cleanup(db: D1Database, now: number): Promise<CleanupCounts> {
   const [sessions, rateLimits, loginTokens, joinRequests, invites] = await db.batch([
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),

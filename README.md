@@ -46,7 +46,7 @@ JavaScript, under a strict Content Security Policy. Sign-in is our own: single-u
 
 ```
 src/core/      shared rules: need kinds, slugs, link validation, safety checks
-src/worker/    the Cloudflare Worker
+src/worker/    the Cloudflare Worker: index.ts routes, handlers/ answers each address
 migrations/    D1 schema
 test/          Vitest tests
 ```

@@ -80,6 +80,7 @@ export function profileRoute(pathname: string): ProfileRoute | null {
   return { slug: result.slug, page: sub === "" ? "profile" : (sub as Page) };
 }
 
+/** The one real address for a route: lowercase, no trailing slash. Anything else redirects here. */
 export function canonicalPath(route: ProfileRoute): string {
   return route.page === "profile" ? `/${route.slug}` : `/${route.slug}/${route.page}`;
 }

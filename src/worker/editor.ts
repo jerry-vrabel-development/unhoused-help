@@ -1,3 +1,9 @@
+/**
+ * The owner's Needs and Profile tabs: loading what's stored, reading the form, saving only what
+ * changed, and drawing the page. The rules themselves (what's allowed, what counts as a change)
+ * are pure functions in core/editor.ts.
+ */
+
 import { randomToken } from "../core/auth.js";
 import {
   type FieldIssue,

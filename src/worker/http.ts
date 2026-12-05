@@ -37,6 +37,10 @@ export function noticeFor(
 /** Public pages may be cached briefly, so edits show within about a minute. */
 export const PUBLIC_CACHE = "public, max-age=60";
 
+/**
+ * A response with the security headers every response carries. Not cached by default ("no-store"):
+ * pass PUBLIC_CACHE only for pages that look the same to everyone.
+ */
 export function respond(
   body: string,
   status: number,
@@ -50,8 +54,13 @@ export function respond(
   });
 }
 
+/** The Content-Type for every HTML page. */
 export const HTML = "text/html; charset=utf-8";
 
+/**
+ * A redirect with the security headers. 303 by default: after a form post, the browser follows
+ * with a GET, so refreshing the page doesn't post the form again.
+ */
 export function redirect(
   location: string,
   status = 303,
@@ -63,6 +72,7 @@ export function redirect(
   });
 }
 
+/** The 404 page, with the "Name from the card" box (most 404s are a name typed slightly wrong). */
 export const notFound = () => respond(renderNotFound(), 404, "text/html; charset=utf-8");
 
 /** Sends through Cloudflare Email Service, or null where there's no binding. */

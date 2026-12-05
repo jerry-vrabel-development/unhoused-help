@@ -52,6 +52,11 @@ export type ActionResult =
 
 const PAYMENT_LOOKALIKE = /(venmo|stripe|gofundme|cash\.?app|paypal)/i;
 
+/**
+ * A need's optional button (label + link). Same rules as page links, plus: an address that looks
+ * like a payment site must be the real Venmo, Stripe, GoFundMe or Cash App, so a look-alike can't
+ * collect money.
+ */
 export function validateNeedAction(label: unknown, url: unknown): ActionResult {
   const text = typeof label === "string" ? label.trim() : "";
   const link = typeof url === "string" ? url.trim() : "";

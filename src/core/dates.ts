@@ -1,3 +1,7 @@
+/**
+ * Dates as plain YYYY-MM-DD days. Pages show days, never times: a time of day can reveal a routine.
+ */
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;

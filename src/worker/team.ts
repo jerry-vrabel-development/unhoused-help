@@ -1,3 +1,8 @@
+/**
+ * Joining a support team: the request form, the owner's Approve / Decline / Remove, and welcome
+ * emails. The team page itself (thread, claims, cards) lives in thread.ts and claims.ts.
+ */
+
 import { randomToken, sha256Hex } from "../core/auth.js";
 import { type RawHtml, html } from "../core/html.js";
 import { TEAM_LIMITS, checkJoin, joinRequestEmail } from "../core/team.js";

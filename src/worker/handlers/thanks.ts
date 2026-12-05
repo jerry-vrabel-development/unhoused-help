@@ -8,6 +8,10 @@ import { publicOrigin } from "../urls.js";
 import { type Env, respond, HTML, redirect, notFound, mailer } from "../http.js";
 import { ownerBoxes } from "../handlers/shared.js";
 
+/**
+ * "Say thank you" on the Needs tab (POST only): send a card by email, or delete a sent one. A form
+ * with mistakes comes back as the Needs tab, with what was typed kept.
+ */
 export async function handleThanks(
   request: Request,
   env: Env,

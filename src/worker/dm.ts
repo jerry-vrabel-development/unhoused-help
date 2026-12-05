@@ -161,6 +161,11 @@ export interface DmDraft {
 
 export type SendResult = { kind: "sent" } | { kind: "draft"; draft: DmDraft; status: number };
 
+/**
+ * Sends a private message. Same checks as the team thread: errors send it back to fix, and a phone
+ * number, address, time or routine sends it back with a warning until "Send anyway" confirms
+ * exactly those warnings. Rate-limited per person.
+ */
 export async function sendDirect(opts: {
   db: D1Database;
   profileId: string;
