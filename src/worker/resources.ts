@@ -50,7 +50,7 @@ export function renderResources(opts: {
 ${
   groups.length === 0
     ? html`<p>Nothing listed yet.</p>`
-    : html`<nav aria-label="Kinds of help"><ul class="members">${groups.map(
+    : html`<nav class="jump" aria-label="Kinds of help"><ul>${groups.map(
         (g) => html`<li><a href="${`#${g.c}`}">${CATEGORY_LABELS[g.c]}</a></li>`,
       )}</ul></nav>
 ${groups.map(

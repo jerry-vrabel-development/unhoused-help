@@ -215,7 +215,11 @@ describe("limits and edges", () => {
       contactEmail: "rae@example.org",
     });
     expect(res.status).toBe(400);
-    expect((await res.text()).match(/Keep it under/g)).toHaveLength(3);
+    const body = await res.text();
+    // Each of the 3 messages shows twice: in the list at the top, and next to its field.
+    const list = body.slice(body.indexOf('id="problems"'), body.indexOf("</ul></div>"));
+    expect(list.match(/Keep it under/g)).toHaveLength(3);
+    expect(body.match(/Keep it under/g)).toHaveLength(6);
   });
 
   it(`owner updates are limited to ${String(THREAD_RATE.updatesPerDay)} a day`, async () => {

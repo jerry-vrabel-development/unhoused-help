@@ -8,7 +8,7 @@ import { type RawHtml, html } from "../core/html.js";
 import { TEAM_LIMITS, checkJoin, joinRequestEmail } from "../core/team.js";
 import { welcomeEmail } from "../core/thread.js";
 import { allow } from "./auth.js";
-import { page } from "./layout.js";
+import { page, errorList, titled } from "./layout.js";
 import { forgetMemberStatements } from "./claims.js";
 import { allowWelcome } from "./thread.js";
 
@@ -79,7 +79,7 @@ export function renderJoinPage(opts: {
       ? html` aria-describedby="${`join-${f}-msg`}" aria-invalid="true"`
       : null;
   return page(
-    "Join the support team",
+    titled("Join the support team", errors.length > 0),
     html`<h1>Join the support team for ${displayName}</h1>
 <p>The team is a small group of people who help regularly and coordinate so nothing doubles up.</p>
 <ul>
@@ -88,7 +88,10 @@ export function renderJoinPage(opts: {
 <li>You can leave anytime, and your details are deleted.</li>
 </ul>
 <p><a href="/privacy">How your details are kept private</a></p>
-${errors.length > 0 ? html`<p class="notice" role="alert">Please fix the highlighted fields.</p>` : null}
+${errorList(
+  "Please fix these to ask to join",
+  errors.map((e) => ({ field: `join-${e.field}`, message: e.message })),
+)}
 <form method="post" action="${`/${slug}/join`}">
 <div class="field"><label for="join-name">Your name (a first name is fine)</label>
 <input id="join-name" name="name" value="${v.name}" maxlength="${String(TEAM_LIMITS.name)}" autocomplete="given-name" required${described("name")}>${err("name")}</div>

@@ -9,7 +9,7 @@ import {
   requestLink,
   sameOrigin,
 } from "../auth.js";
-import { page } from "../layout.js";
+import { page, titled } from "../layout.js";
 import { isLocalHost, publicUrl } from "../urls.js";
 import { type Env, respond, HTML, redirect, mailer } from "../http.js";
 
@@ -42,7 +42,7 @@ export function signInForm(
 <p class="meta">For the owner of this page and approved support team members. You'll get a link and a code that work once and expire in 15 minutes. <a href="/privacy">Privacy</a>.</p>`;
   return respond(
     page(
-      "Sign in",
+      titled("Sign in", status >= 400),
       html`<h1>Sign in to /${slug}</h1>
 ${message === null ? null : html`<p class="notice" role="status">${message}</p>`}
 ${opts.codeFirst === true ? html`${codeForm}${linkForm}` : html`${linkForm}${codeForm}`}

@@ -47,6 +47,9 @@ nav.tabs a .icon { font-size: 1.25rem; line-height: 1; }
 nav.tabs a[aria-current=page] { color: var(--fg); font-weight: 800; border-bottom-color: var(--fg); text-decoration: underline; text-underline-offset: .2em; }
 nav.tabs .count { display: inline-block; min-width: 1.4em; margin-left: .2em; padding: 0 .3em; border: 2px solid currentColor; border-radius: 1em; font-size: .8125rem; line-height: 1.3; }
 @media (max-width: 430px) { nav.tabs ul { padding: 0 .125rem; } nav.tabs a { font-size: .75rem; padding: .375rem 0; } nav.tabs .count { margin-left: .1em; padding: 0 .2em; font-size: .6875rem; } }
+/* In-page jump links (Local help's kinds of help): tappable at 44px, wrapping onto rows on a phone. */
+nav.jump ul { list-style: none; padding: 0; margin: 0 0 1.5rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+nav.jump a { display: flex; align-items: center; min-height: 2.75rem; padding: .5rem .875rem; border: 2px solid currentColor; border-radius: .5rem; font-weight: 700; }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { position: static; display: block; padding: .75rem 1rem; }
 ul.todo { list-style: none; padding: 0; }
@@ -105,6 +108,30 @@ form.sealed .for { display: block; font-size: .9375rem; font-weight: 400; margin
 `.trim();
 
 /** A plain page for forms and messages. Not indexed, never cached. */
+/**
+ * A page title that says when a form came back with mistakes. Screen readers read the title
+ * first, so "Error: Join the support team" tells someone at once that something needs fixing.
+ */
+export function titled(title: string, hasErrors: boolean): string {
+  return hasErrors ? `Error: ${title}` : title;
+}
+
+/**
+ * The list at the top of a form that came back with mistakes: each one says what to fix and
+ * links to its field, so nobody has to hunt down the page. role="alert" reads it out on arrival.
+ * `field` is the id of the input the mistake is about.
+ */
+export function errorList(
+  heading: string,
+  items: readonly { field: string; message: string }[],
+  level: 2 | 3 = 2,
+): RawHtml | null {
+  if (items.length === 0) return null;
+  const h = level === 2 ? html`<h2>${heading}</h2>` : html`<h3>${heading}</h3>`;
+  return html`<div class="notice" role="alert" tabindex="-1" id="problems">${h}
+<ul>${items.map((i) => html`<li><a href="${`#${i.field}`}">Fix: ${i.message}</a></li>`)}</ul></div>`;
+}
+
 /**
  * A page. `nav` (the signed-in tabs) goes above the content, never pinned over it.
  * `app` links the profile's manifest and home-screen icon, which live under /slug/; pages

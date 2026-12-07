@@ -207,12 +207,32 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
 }
 
 /** The one browser function the border check needs; this script isn't type-checked with the DOM. */
+/**
+ * Pages allowed to scroll sideways, each with its reason. Keep this list short.
+ * The QR card sheet is laid out for paper; how it should look on a phone is still to decide
+ * (help-app-0005, item 2).
+ */
+const MAY_SCROLL_SIDEWAYS = new Set(["QR card sheet"]);
+
+/** The bits of the browser's document the reflow check uses (no DOM types in this script). */
+interface BrowserDocument {
+  documentElement: { clientWidth: number; scrollWidth: number };
+  getElementById(id: string): object | null;
+  querySelectorAll(selector: string): Iterable<{
+    id: string;
+    tagName: string;
+    getAttribute?(name: string): string | null;
+    getBoundingClientRect(): { right: number };
+  }>;
+}
+
 interface BrowserStyle {
   getComputedStyle(el: unknown): { borderTopStyle: string };
 }
 
 const VIEWPORTS = [
-  { label: "phone", width: 360, height: 740 },
+  // 320 CSS px is where WCAG 1.4.10 (Reflow) is measured: a small phone, or a laptop at 400% zoom.
+  { label: "phone", width: 320, height: 740 },
   { label: "laptop", width: 1280, height: 900 },
 ] as const;
 const SCHEMES = ["light", "dark"] as const;
@@ -265,6 +285,70 @@ async function main(): Promise<void> {
             console.error(
               `✗ ${p.name} [${vp.label}, ${scheme}] #${id}: invalid field without a double border`,
             );
+          }
+          // Nothing may scroll sideways (WCAG 1.4.10). axe doesn't check this. Name the widest
+          // culprit so the failure says where to look.
+          const overflow: string | null = await page.evaluate(() => {
+            const d = (globalThis as unknown as { document: BrowserDocument }).document;
+            const width = d.documentElement.clientWidth;
+            if (d.documentElement.scrollWidth <= width) return null;
+            let worst = "";
+            let right = 0;
+            for (const el of d.querySelectorAll("body *")) {
+              const r = el.getBoundingClientRect().right;
+              if (r > right) {
+                right = r;
+                worst = el.id ? `#${el.id}` : el.tagName.toLowerCase();
+              }
+            }
+            return `${worst} reaches ${String(Math.round(right))}px of ${String(width)}px`;
+          });
+          // Buttons and links in a <nav> are things people tap, often tired or on a cracked
+          // screen: at least 44px tall. (WCAG's minimum is 24px; ours is higher on purpose.)
+          const small: string[] = await page.$$eval(
+            "button, nav a",
+            (
+              els: {
+                tagName: string;
+                textContent: string | null;
+                getBoundingClientRect(): { height: number };
+              }[],
+            ) =>
+              els
+                .filter((el) => {
+                  const h = el.getBoundingClientRect().height;
+                  return h > 0 && h < 44;
+                })
+                .map(
+                  (el) =>
+                    `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}" ${String(Math.round(el.getBoundingClientRect().height))}px`,
+                ),
+          );
+          for (const s of small) {
+            failures++;
+            console.error(`✗ ${p.name} [${vp.label}, ${scheme}]: tap target under 44px: ${s}`);
+          }
+          // Every in-page link must land somewhere: error lists, jump links and the skip link all
+          // point at ids, and a typo there fails silently for the person who taps it.
+          const deadLinks: string[] = await page.evaluate(() => {
+            const d = (globalThis as unknown as { document: BrowserDocument }).document;
+            const dead: string[] = [];
+            for (const a of d.querySelectorAll('a[href^="#"]')) {
+              const target = (a.getAttribute?.("href") ?? "").slice(1);
+              if (target !== "" && d.getElementById(decodeURIComponent(target)) === null)
+                dead.push(target);
+            }
+            return dead;
+          });
+          for (const t of deadLinks) {
+            failures++;
+            console.error(
+              `✗ ${p.name} [${vp.label}, ${scheme}]: link to #${t}, which isn't on the page`,
+            );
+          }
+          if (overflow !== null && !MAY_SCROLL_SIDEWAYS.has(p.name)) {
+            failures++;
+            console.error(`✗ ${p.name} [${vp.label}, ${scheme}]: scrolls sideways (${overflow})`);
           }
           await context.close();
         }
