@@ -3,25 +3,36 @@ import type { ProfileView } from "../core/profile.js";
 import { qrSvg } from "../core/qr.js";
 
 /*
- * A letter-size sheet of 8 business cards (3.5in × 2in), 2 across and 4 down,
- * with dashed cut lines. Sizes are in inches and points so the print is true
- * to size at 100% scale.
+ * A letter-size sheet of 8 identical business cards (3.5in × 2in), 2 across and 4 down, with
+ * dashed cut lines: one printed page gives 8 cards to hand out.
+ *
+ * Every size on a card is a multiple of --u. When printing, --u is exactly 1 inch, so the cards
+ * come out true to size at 100% scale. On a screen, --u shrinks to fit, and only one card shows
+ * (a preview): the other 7 are copies, and a sheet of 8 can't fit a phone.
  */
 const STYLES = `
 * { box-sizing: border-box; }
+:root { --u: min(1in, calc((100vw - 2rem) / 3.5)); }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #000; background: #fff; }
 .instructions { max-width: 36rem; margin: 0 auto; padding: 1rem; font-size: 1.0625rem; line-height: 1.5; }
 .instructions a { color: #0b4fb3; }
-.sheet { display: grid; grid-template-columns: repeat(2, 3.5in); grid-auto-rows: 2in; justify-content: center; margin: 0 auto 2rem; }
-.card { width: 3.5in; height: 2in; padding: .18in; border: 1px dashed #777; display: grid; grid-template-columns: 1.3in 1fr; gap: .14in; align-items: center; overflow: hidden; }
-.card svg { width: 1.3in; height: 1.3in; display: block; }
-.card .title { font-size: 13pt; font-weight: 700; line-height: 1.15; margin: 0 0 .04in; overflow-wrap: anywhere; }
-.card .area { font-size: 8.5pt; margin: 0 0 .08in; }
-.card .url { font-size: 9pt; font-weight: 700; margin: 0 0 .06in; }
+.sheet { display: grid; grid-template-columns: calc(3.5 * var(--u)); grid-auto-rows: calc(2 * var(--u)); justify-content: center; margin: 0 auto 2rem; }
+.sheet .card:not(:first-child) { display: none; }
+.card { width: calc(3.5 * var(--u)); height: calc(2 * var(--u)); padding: calc(.18 * var(--u)); border: 1px dashed #777; display: grid; grid-template-columns: calc(1.3 * var(--u)) 1fr; gap: calc(.14 * var(--u)); align-items: center; overflow: hidden; }
+.card svg { width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); display: block; }
+/* Type in points, as multiples of --u: 13pt is 13/72 of an inch. */
+.card .title { font-size: calc(13 / 72 * var(--u)); font-weight: 700; line-height: 1.15; margin: 0 0 calc(.04 * var(--u)); overflow-wrap: anywhere; }
+.card .area { font-size: calc(8.5 / 72 * var(--u)); margin: 0 0 calc(.08 * var(--u)); }
+.card .url { font-size: calc(9 / 72 * var(--u)); font-weight: 700; margin: 0 0 calc(.06 * var(--u)); }
 .card .url .host { white-space: nowrap; }
-.card .scan { font-size: 8.5pt; margin: 0; }
+.card .scan { font-size: calc(8.5 / 72 * var(--u)); margin: 0; }
 @page { size: letter; margin: .5in; }
-@media print { .instructions { display: none; } .sheet { margin: 0; } }
+@media print {
+  :root { --u: 1in; }
+  .instructions { display: none; }
+  .sheet { grid-template-columns: repeat(2, calc(3.5 * var(--u))); margin: 0; }
+  .sheet .card:not(:first-child) { display: grid; }
+}
 `.trim();
 
 export function renderCardSheet(view: ProfileView, pageUrl: string): string {
@@ -47,11 +58,11 @@ export function renderCardSheet(view: ProfileView, pageUrl: string): string {
 <main>
 <div class="instructions">
 <h1>Printable cards</h1>
-<p>Print this page on letter paper at <strong>100% scale</strong> (not "fit to page"), then cut along the dashed lines. You get 8 cards per sheet.</p>
+<p>Here's how each card looks. Print this page on letter paper at <strong>100% scale</strong> (not "fit to page") to get a sheet of 8, then cut along the dashed lines.</p>
 <p>Before handing them out, scan one with your phone to check it opens <strong>${shortUrl}</strong>.</p>
 <p><a href="${`/${profile.slug}`}">Back to the page</a></p>
 </div>
-<div class="sheet" aria-label="8 identical cards">${cards}</div>
+<div class="sheet" aria-label="How each card looks">${cards}</div>
 </main>
 </body>
 </html>`);

@@ -207,12 +207,8 @@ async function collectPages(): Promise<{ pages: Page[]; dispose: () => Promise<v
 }
 
 /** The one browser function the border check needs; this script isn't type-checked with the DOM. */
-/**
- * Pages allowed to scroll sideways, each with its reason. Keep this list short.
- * The QR card sheet is laid out for paper; how it should look on a phone is still to decide
- * (help-app-0005, item 2).
- */
-const MAY_SCROLL_SIDEWAYS = new Set(["QR card sheet"]);
+/** Pages allowed to scroll sideways, each with its reason. Keep this list empty if you can. */
+const MAY_SCROLL_SIDEWAYS = new Set<string>([]);
 
 /** The bits of the browser's document the reflow check uses (no DOM types in this script). */
 interface BrowserDocument {
@@ -345,6 +341,26 @@ async function main(): Promise<void> {
             console.error(
               `✗ ${p.name} [${vp.label}, ${scheme}]: link to #${t}, which isn't on the page`,
             );
+          }
+          // The card sheet is for printing: on paper it must be 8 cards at true size (3.5in × 2in
+          // is 336 × 192 CSS px), whatever the screen shows.
+          if (p.name === "QR card sheet") {
+            await page.emulateMedia({ media: "print" });
+            const sizes: string[] = await page.$$eval(
+              ".card",
+              (els: { getBoundingClientRect(): { width: number; height: number } }[]) =>
+                els
+                  .map((el) => el.getBoundingClientRect())
+                  .filter((r) => r.width > 0)
+                  .map((r) => `${String(Math.round(r.width))}x${String(Math.round(r.height))}`),
+            );
+            if (sizes.length !== 8 || sizes.some((size) => size !== "336x192")) {
+              failures++;
+              console.error(
+                `✗ ${p.name} [${vp.label}, ${scheme}]: printed cards are ${sizes.join(", ") || "none"}, not 8 × 336x192`,
+              );
+            }
+            await page.emulateMedia({ media: "screen" });
           }
           if (overflow !== null && !MAY_SCROLL_SIDEWAYS.has(p.name)) {
             failures++;
