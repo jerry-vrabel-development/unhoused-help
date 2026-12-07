@@ -25,7 +25,7 @@ import {
 import { type RawHtml, html } from "../core/html.js";
 import { LINK_RULES, type LinkKind, isLinkKind } from "../core/links.js";
 import { NEED_KINDS, type NeedKind, isNeedKind } from "../core/needs.js";
-import { page } from "./layout.js";
+import { page, titled } from "./layout.js";
 
 export interface EditorData {
   profileId: string;
@@ -527,6 +527,8 @@ export function renderEditor(opts: {
   team?: RawHtml;
   /** A box above the form (the Profile page's avatar picker). */
   top?: RawHtml;
+  /** A box on the page (like "Say thank you") came back with mistakes, so the title says so. */
+  hasError?: boolean;
   /** need id → name of the support team member who claimed it. */
   claims?: ReadonlyMap<string, string>;
   issues: readonly FieldIssue[];
@@ -581,7 +583,7 @@ ${existingLinks.map((l, i) => linkFieldset(l, i, existingLinks.length, issues))}
 ${linkFieldset(newLink, existingLinks.length, existingLinks.length + 1, issues)}`;
 
   return page(
-    title,
+    titled(title, errors.length > 0 || opts.hasError === true),
     html`<h1>${title}</h1>
 <p><a href="${`/${slug}`}">View your page (/${slug})</a>${section === "about" ? html` · <a href="${`/${slug}/card`}">Print QR cards</a>` : null}</p>
 ${summary}

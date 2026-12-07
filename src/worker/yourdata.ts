@@ -1,5 +1,5 @@
 import { type RawHtml, html } from "../core/html.js";
-import { page } from "./layout.js";
+import { page, titled } from "./layout.js";
 
 /**
  * "Your data" for a page owner, at /:slug/data: download everything on the page and
@@ -103,7 +103,7 @@ export async function deleteProfile(
 export function renderYourData(opts: { slug: string; nav: RawHtml; error: string | null }): string {
   const { slug } = opts;
   return page(
-    "Your data",
+    titled("Your data", opts.error !== null),
     html`<h1>Your data</h1>
 <p>Everything about your page and your support team, and how to take it with you or remove it. <a href="/privacy">Read what's stored and who can see it</a>.</p>
 <section aria-labelledby="download-h" class="box">

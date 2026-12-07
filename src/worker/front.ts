@@ -20,7 +20,8 @@ const FRONT_STYLES = `
 .find .msg strong { white-space: nowrap; }
 .address { display: flex; align-items: stretch; flex-wrap: wrap; gap: .5rem; }
 .address .prefix { align-self: center; font-weight: 700; }
-.address input { flex: 1 1 8rem; width: auto !important; }
+/* min-width: 0 lets the input shrink below its built-in width, so it never pokes past a small screen. */
+.address input { flex: 1 1 8rem; min-width: 0; width: auto !important; }
 .address button { margin-top: 0; }
 h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; }
 ol.steps { padding-left: 1.5rem; }
@@ -81,7 +82,7 @@ ${body}
 /** The home page. `bad` is what someone typed that couldn't be a page's name, if anything. */
 export function renderFront(bad: string | null = null): string {
   return shell(
-    "unhoused-help.app: how to help someone who is unhoused",
+    `${bad === null ? "" : "Error: "}unhoused-help.app: how to help someone who is unhoused`,
     "One link that tells people exactly how to help someone who is unhoused.",
     html`${findBox(bad ?? "", bad !== null, html`<h1 id="find-h">Got a card from someone?</h1>`)}
 

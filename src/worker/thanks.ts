@@ -3,6 +3,7 @@
  * to. The helper's email is used once to send the card and is never stored.
  */
 
+import { errorList } from "./layout.js";
 import { randomToken, sha256Hex } from "../core/auth.js";
 import {
   type Card,
@@ -78,7 +79,11 @@ export function renderThanksSection(opts: {
   return html`<section aria-labelledby="thanks-h" id="thanks" class="box">
 <h2 id="thanks-h">Say thank you</h2>
 ${opts.justSent === true ? html`<p class="notice" role="status">Thank-you card sent.</p>` : null}
-${errors.length > 0 ? html`<p class="notice" role="alert">Not sent yet: please fix the highlighted fields.</p>` : null}
+${errorList(
+  "Not sent yet: please fix these",
+  errors.map((e) => ({ field: `thanks-${e.field}`, message: e.message })),
+  3,
+)}
 <p class="meta">Sends a thank-you card by email. Their email is used once to send it and never stored. A personal note makes the card legendary.</p>
 <form method="post" action="${`/${opts.slug}/thanks`}">
 <div class="field"><label for="thanks-name">Their first name</label>

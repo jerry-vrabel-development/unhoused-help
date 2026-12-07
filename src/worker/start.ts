@@ -3,7 +3,7 @@ import { type RawHtml, html } from "../core/html.js";
 import { LIMITS } from "../core/needs.js";
 import { START_LIMITS, type StartField, type StartInput, checkStart } from "../core/start.js";
 import { allow, requestLink } from "./auth.js";
-import { page } from "./layout.js";
+import { page, errorList, titled } from "./layout.js";
 
 /**
  * Setting up a new page from a one-time invite (/start?invite=…). Invites are made with
@@ -198,11 +198,14 @@ export function renderStartForm(opts: {
     return html` aria-describedby="${ids.join(" ")}"${errors.some((x) => x.field === f) ? html` aria-invalid="true"` : null}`;
   };
   return page(
-    "Set up your page",
+    titled("Set up your page", errors.length > 0),
     html`<h1>Set up your page</h1>
 <p>Someone sent you this invite so you can have your own page on unhoused-help.app: one link that tells people exactly how to help you. It takes a few minutes, and only you can change it.</p>
 ${opts.notice == null ? null : html`<p class="notice" role="alert">${opts.notice}</p>`}
-${errors.length > 0 ? html`<p class="notice" role="alert">Please fix the highlighted fields.</p>` : null}
+${errorList(
+  "Please fix these to set up your page",
+  errors.map((e) => ({ field: id(e.field), message: e.message })),
+)}
 <form method="post" action="/start">
 <input type="hidden" name="invite" value="${opts.token}">
 <div class="field"><label for="${id("displayName")}">Your name, as it shows on the page</label>

@@ -55,6 +55,7 @@ export async function handleThanks(
       needs: inputsFromStored(data.stored),
       links: linkInputsFromStored(data.storedLinks),
       claims: await loadClaimNames(env.DB, data.profileId),
+      hasError: true,
       team: await ownerBoxes(env, data, {
         values: {
           name: str("name"),
