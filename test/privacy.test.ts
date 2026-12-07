@@ -144,6 +144,23 @@ describe("daily cleanup", () => {
       1,
     );
   });
+
+  it("keeps team posts and private messages however old they are (they go with the page)", async () => {
+    const now = 1000 * DAY;
+    await db.batch([
+      db.prepare(
+        "INSERT INTO messages (id, profile_id, member_id, kind, body, created_at) VALUES ('msg-ancient', 'demo-profile', NULL, 'message', 'Thanks all', 0)",
+      ),
+      db.prepare(
+        "INSERT INTO direct_messages (id, profile_id, member_id, from_owner, body, created_at) VALUES ('dm-ancient', 'demo-profile', 'm-Act0000000000000', 1, 'Thank you', 0)",
+      ),
+    ]);
+    await cleanup(db, now);
+    expect(await count("SELECT COUNT(*) AS n FROM messages WHERE id = 'msg-ancient'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM direct_messages WHERE id = 'dm-ancient'")).toBe(
+      1,
+    );
+  });
 });
 
 describe("small hardening", () => {

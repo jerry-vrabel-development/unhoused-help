@@ -6,6 +6,10 @@
  * - rate-limit counters (hashed IPs and emails): gone after two days, longer than any window
  * - join requests nobody answered: gone after 30 days, with the name, email and note
  * - invites nobody used: gone once they expire
+ *
+ * Team posts and private messages are deliberately NOT cleaned up by age: they're the team's
+ * history and are kept as long as the page exists (deleted with it, see yourdata.ts). The
+ * privacy page promises this, and a test pins it.
  */
 
 const DAY = 24 * 60 * 60 * 1000;

@@ -90,6 +90,7 @@ describe("the privacy page", () => {
       "up to 2 days",
       "Whoever runs the site can technically read what",
       "Delete your page",
+      "kept as long as the page exists",
     ]) {
       expect(page, fact).toContain(fact);
     }

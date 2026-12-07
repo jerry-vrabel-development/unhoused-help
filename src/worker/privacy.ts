@@ -54,6 +54,7 @@ export function renderPrivacyPage(): string {
 <li>Sign-in links and codes: deleted when used, and they expire after 15 minutes. Only a scrambled form of each is stored.</li>
 <li>Staying signed in: up to 30 days, unless you sign out. "Sign out on all devices" ends every session at once.</li>
 <li>Limits that stop someone from flooding the site keep a scrambled form of the internet address or email for up to 2 days.</li>
+<li>Team posts and private messages: kept as long as the page exists, so the team keeps its history. Anyone can delete what they posted, and the page owner can delete any team post. When the page is deleted, every message goes with it.</li>
 <li>Deleted data can stay in the database's automatic recovery history for up to 30 days. After that it's gone.</li>
 </ul>
 
